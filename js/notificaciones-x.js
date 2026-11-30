@@ -11,7 +11,7 @@
 
   const FILTROS = {
     todas: null,
-    comentarios: ["comentario", "respuesta", "mencion"],
+    comentarios: ["comentario", "respuesta", "mencion", "me_gusta_respuesta"],
     seguidores: ["seguidor"]
   };
 
@@ -49,6 +49,8 @@
     seguidor: icono('<path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/>'),
     mencion: icono('<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.9 7.9"/>')
   };
+
+  ICONOS.me_gusta_respuesta = ICONOS.me_gusta;
 
   function colorDe(texto) {
     let valor = 0;
@@ -139,6 +141,8 @@
     let accion = "";
     if (grupo.tipo === "me_gusta") {
       accion = plural ? "indicaron que les gusta tu publicación" : "indicó que le gusta tu publicación";
+    } else if (grupo.tipo === "me_gusta_respuesta") {
+      accion = plural ? "indicaron que les gusta tu comentario" : "indicó que le gusta tu comentario";
     } else if (grupo.tipo === "repost") {
       accion = plural ? "repostearon tu publicación" : "reposteó tu publicación";
     } else if (grupo.tipo === "seguidor") {
@@ -167,7 +171,7 @@
     item.className = "nx-item" + (hayNuevas ? " nueva" : "");
 
     const iconoCaja = document.createElement("div");
-    iconoCaja.className = "nx-icono " + grupo.tipo;
+    iconoCaja.className = "nx-icono " + (grupo.tipo === "me_gusta_respuesta" ? "me_gusta" : grupo.tipo);
     iconoCaja.innerHTML = ICONOS[grupo.tipo] || "";
 
     const cuerpoItem = document.createElement("div");
@@ -195,6 +199,18 @@
 
     let miniatura = null;
 
+    if (grupo.tipo === "me_gusta_respuesta") {
+      const comentarioLikeado = contexto.respuestas[grupo.filas[0].respuesta_id];
+      if (comentarioLikeado) {
+        const citaComentario = document.createElement("p");
+        citaComentario.className = "nx-cita";
+        citaComentario.textContent =
+          "Tu comentario: " +
+          (comentarioLikeado.texto ? recortar(comentarioLikeado.texto) : comentarioLikeado.gif_url ? "GIF" : "");
+        cuerpoItem.appendChild(citaComentario);
+      }
+    }
+
     if (grupo.tipo !== "seguidor") {
       const publicacion = contexto.publicaciones[grupo.publicacion_id];
       if (publicacion) {
@@ -203,7 +219,7 @@
         else if (publicacion.rec_titulo) cita = "Recomendación: " + publicacion.rec_titulo;
         else if (publicacion.imagen_url) cita = "Imagen";
 
-        if (cita) {
+        if (cita && grupo.tipo !== "me_gusta_respuesta") {
           const citaTexto = document.createElement("p");
           citaTexto.className = "nx-cita";
           citaTexto.textContent = recortar(cita);
@@ -338,8 +354,9 @@
     const grupos = [];
     const indice = {};
     filas.forEach(function (fila) {
-      if (fila.tipo === "me_gusta" || fila.tipo === "repost") {
-        const clave = fila.tipo + ":" + fila.publicacion_id;
+      if (fila.tipo === "me_gusta" || fila.tipo === "repost" || fila.tipo === "me_gusta_respuesta") {
+        const clave =
+          fila.tipo + ":" + (fila.tipo === "me_gusta_respuesta" ? fila.respuesta_id : fila.publicacion_id);
         if (indice[clave] === undefined) {
           indice[clave] = grupos.length;
           grupos.push({ tipo: fila.tipo, publicacion_id: fila.publicacion_id, filas: [fila] });
@@ -388,11 +405,14 @@
 
     const respuestas = {};
     if (idsRespuestas.length > 0) {
-      const { data } = await supabaseClient
+      let lectura = await supabaseClient
         .from("respuestas")
-        .select("id, texto")
+        .select("id, texto, gif_url")
         .in("id", idsRespuestas);
-      (data || []).forEach(function (fila) {
+      if (lectura.error) {
+        lectura = await supabaseClient.from("respuestas").select("id, texto").in("id", idsRespuestas);
+      }
+      (lectura.data || []).forEach(function (fila) {
         respuestas[fila.id] = fila;
       });
     }
