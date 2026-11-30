@@ -282,7 +282,10 @@ async function borrarPublicacion(post) {
     return;
   }
 
-  await borrarArchivo("muro", post.imagen_url);
+  const imagenesBorrar = window.YW_GALERIA ? window.YW_GALERIA.imagenesDe(post) : [post.imagen_url];
+  for (const direccion of imagenesBorrar) {
+    await borrarArchivo("muro", direccion);
+  }
   if (!post.recomendacion_id) {
     await borrarArchivo("portadas", post.rec_portada_url);
   }
@@ -456,18 +459,27 @@ function crearPost(item, contexto) {
     cuerpo.appendChild(texto);
   }
 
-  if (post.imagen_url) {
-    const enlaceImagen = document.createElement("a");
-    enlaceImagen.className = "post-imagen";
-    enlaceImagen.href = post.imagen_url;
-    enlaceImagen.target = "_blank";
-    enlaceImagen.rel = "noopener";
-    const imagen = document.createElement("img");
-    imagen.src = post.imagen_url;
-    imagen.alt = "Imagen de la publicación";
-    imagen.loading = "lazy";
-    enlaceImagen.appendChild(imagen);
-    cuerpo.appendChild(enlaceImagen);
+  const imagenesPost = window.YW_GALERIA
+    ? window.YW_GALERIA.imagenesDe(post)
+    : post.imagen_url
+      ? [post.imagen_url]
+      : [];
+  if (imagenesPost.length > 0) {
+    if (window.YW_GALERIA) {
+      cuerpo.appendChild(window.YW_GALERIA.crearGrilla(imagenesPost));
+    } else {
+      const enlaceImagen = document.createElement("a");
+      enlaceImagen.className = "post-imagen";
+      enlaceImagen.href = imagenesPost[0];
+      enlaceImagen.target = "_blank";
+      enlaceImagen.rel = "noopener";
+      const imagen = document.createElement("img");
+      imagen.src = imagenesPost[0];
+      imagen.alt = "Imagen de la publicación";
+      imagen.loading = "lazy";
+      enlaceImagen.appendChild(imagen);
+      cuerpo.appendChild(enlaceImagen);
+    }
   }
 
   if (post.rec_titulo) {
@@ -612,7 +624,7 @@ async function paginar(contenedor, cfg) {
   }
 
   function agregar(nodo) {
-    if (cfg.listaEsContenedor) lista.insertBefore(nodo, centinela);
+  if (cfg.listaEsContenedor) lista.insertBefore(nodo, centinela);
     else lista.appendChild(nodo);
   }
 
@@ -724,6 +736,10 @@ async function cargarReposts() {
 }
 
 async function cargarMultimedia() {
+  // ¿La base ya tiene la columna de varias imágenes?
+  const prueba = await supabaseClient.from("muro_publicaciones").select("imagenes").limit(1);
+  const conLista = !prueba.error;
+
   await paginar(panel("multimedia"), {
     inicial: inicialPara("multimedia"),
     porPagina: 30,
@@ -731,7 +747,7 @@ async function cargarMultimedia() {
     consulta: function () {
       return supabaseClient
         .from("muro_publicaciones")
-        .select("id, imagen_url")
+        .select(conLista ? "id, imagen_url, imagenes" : "id, imagen_url")
         .eq("user_id", perfilId)
         .is("repost_de", null)
         .not("imagen_url", "is", null)
@@ -749,6 +765,16 @@ async function cargarMultimedia() {
         imagen.alt = "Imagen publicada";
         imagen.loading = "lazy";
         enlace.appendChild(imagen);
+
+        const cantidad = fila.imagenes ? fila.imagenes.length : 1;
+        if (cantidad > 1) {
+          enlace.style.position = "relative";
+          const aviso = document.createElement("span");
+          aviso.textContent = "▣ " + cantidad;
+          aviso.style.cssText =
+            "position:absolute;right:6px;bottom:6px;padding:1px 7px;border-radius:8px;background:rgba(15,10,25,0.72);color:#fff;font-size:0.75rem;font-weight:800;";
+          enlace.appendChild(aviso);
+        }
         return enlace;
       });
     }
@@ -783,10 +809,21 @@ function crearRespuestaPerfil(respuesta, original, nombreAutor) {
     tarjeta.appendChild(cita);
   }
 
-  const texto = document.createElement("p");
-  texto.className = "post-texto";
-  texto.textContent = respuesta.texto;
-  tarjeta.appendChild(texto);
+  if (respuesta.texto) {
+    const texto = document.createElement("p");
+    texto.className = "post-texto";
+    texto.textContent = respuesta.texto;
+    tarjeta.appendChild(texto);
+  }
+
+  if (respuesta.gif_url) {
+    const gif = document.createElement("img");
+    gif.src = respuesta.gif_url;
+    gif.alt = "GIF";
+    gif.loading = "lazy";
+    gif.style.cssText = "display:block;max-width:240px;max-height:240px;margin-top:6px;border-radius:12px;";
+    tarjeta.appendChild(gif);
+  }
 
   const fecha = document.createElement("p");
   fecha.className = "post-fecha";
@@ -799,12 +836,15 @@ function crearRespuestaPerfil(respuesta, original, nombreAutor) {
 }
 
 async function cargarRespuestas() {
+  const pruebaGif = await supabaseClient.from("respuestas").select("gif_url").limit(1);
+  const conGif = !pruebaGif.error;
+
   await paginar(panel("respuestas"), {
     inicial: inicialPara("respuestas"),
     consulta: function () {
       return supabaseClient
         .from("respuestas")
-        .select("id, texto, created_at, publicacion_id, respuesta_a")
+        .select(conGif ? "id, texto, created_at, publicacion_id, respuesta_a, gif_url" : "id, texto, created_at, publicacion_id, respuesta_a")
         .eq("user_id", perfilId)
         .order("created_at", { ascending: false })
         .order("id", { ascending: false });
@@ -1118,3 +1158,4 @@ async function iniciar() {
 }
 
 iniciar();
+    
