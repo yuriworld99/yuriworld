@@ -29,6 +29,7 @@ let sesion = null;
 let numeroComentarios = null;
 let temporizadorAviso = null;
 let formularioAbierto = null;
+let adjuntoGifComentario = null;
 
 function avisar(texto) {
   avisoFlotante.textContent = texto;
@@ -137,7 +138,7 @@ function crearBloqueRecomendacion(post) {
   if (enlazada) {
     const ver = document.createElement("p");
     ver.className = "rec-autor";
-    ver.style.color = "#7b3fe4";
+    ver.style.color = "var(--violeta-texto)";
     ver.style.fontWeight = "700";
     ver.textContent = "Ver y calificar →";
     info.appendChild(ver);
@@ -276,7 +277,10 @@ async function borrarPublicacion(post) {
     return;
   }
 
-  await borrarArchivo("muro", post.imagen_url);
+  const imagenesBorrar = window.YW_GALERIA ? window.YW_GALERIA.imagenesDe(post) : [post.imagen_url];
+  for (const direccion of imagenesBorrar) {
+    await borrarArchivo("muro", direccion);
+  }
   if (!post.recomendacion_id) {
     await borrarArchivo("portadas", post.rec_portada_url);
   }
@@ -322,18 +326,27 @@ function construirPublicacion(post, nombre, meGustaInicial, repostInicial) {
     cuerpo.appendChild(texto);
   }
 
-  if (post.imagen_url) {
-    const enlaceImagen = document.createElement("a");
-    enlaceImagen.className = "post-imagen";
-    enlaceImagen.href = post.imagen_url;
-    enlaceImagen.target = "_blank";
-    enlaceImagen.rel = "noopener";
-    const imagen = document.createElement("img");
-    imagen.src = post.imagen_url;
-    imagen.alt = "Imagen de la publicación";
-    imagen.loading = "lazy";
-    enlaceImagen.appendChild(imagen);
-    cuerpo.appendChild(enlaceImagen);
+  const imagenesPost = window.YW_GALERIA
+    ? window.YW_GALERIA.imagenesDe(post)
+    : post.imagen_url
+      ? [post.imagen_url]
+      : [];
+  if (imagenesPost.length > 0) {
+    if (window.YW_GALERIA) {
+      cuerpo.appendChild(window.YW_GALERIA.crearGrilla(imagenesPost));
+    } else {
+      const enlaceImagen = document.createElement("a");
+      enlaceImagen.className = "post-imagen";
+      enlaceImagen.href = imagenesPost[0];
+      enlaceImagen.target = "_blank";
+      enlaceImagen.rel = "noopener";
+      const imagen = document.createElement("img");
+      imagen.src = imagenesPost[0];
+      imagen.alt = "Imagen de la publicación";
+      imagen.loading = "lazy";
+      enlaceImagen.appendChild(imagen);
+      cuerpo.appendChild(enlaceImagen);
+    }
   }
 
   if (post.rec_titulo) {
@@ -409,18 +422,24 @@ function abrirFormularioRespuesta(hilo, padreId, mencion) {
   cancelar.className = "boton-cancelar";
   cancelar.textContent = "Cancelar";
 
+  const adjuntoGif = window.YW_GIF ? window.YW_GIF.montarAdjunto({}) : null;
+
   enviar.addEventListener("click", async function () {
     const valor = texto.value.trim();
-    if (!valor || (mencion && valor === "@" + mencion)) {
-      avisar("Escribí algo antes de responder.");
+    const gif = adjuntoGif ? adjuntoGif.valor() : null;
+    const vacio = !valor || (mencion && valor === "@" + mencion);
+
+    if (vacio && !gif) {
+      avisar("Escribí algo o elegí un GIF antes de responder.");
       return;
     }
 
     enviar.disabled = true;
 
-    const { error } = await supabaseClient
-      .from("respuestas")
-      .insert({ publicacion_id: publicacionId, texto: valor, respuesta_a: padreId });
+    const fila = { publicacion_id: publicacionId, texto: valor, respuesta_a: padreId };
+    if (gif) fila.gif_url = gif;
+
+    const { error } = await supabaseClient.from("respuestas").insert(fila);
 
     enviar.disabled = false;
 
@@ -435,9 +454,11 @@ function abrirFormularioRespuesta(hilo, padreId, mencion) {
 
   cancelar.addEventListener("click", cerrarFormularioAbierto);
 
+  if (adjuntoGif) acciones.appendChild(adjuntoGif.boton);
   acciones.appendChild(enviar);
   acciones.appendChild(cancelar);
   formulario.appendChild(texto);
+  if (adjuntoGif) formulario.appendChild(adjuntoGif.vista);
   formulario.appendChild(acciones);
   hilo.appendChild(formulario);
   formularioAbierto = formulario;
@@ -470,12 +491,26 @@ function crearRespuesta(respuesta, nombre, padreId, hilo, usuario) {
   cabecera.appendChild(enlaceNombre);
   cabecera.appendChild(fecha);
 
-  const texto = document.createElement("p");
-  texto.className = "respuesta-texto";
-  texto.textContent = respuesta.texto;
-
   cuerpo.appendChild(cabecera);
-  cuerpo.appendChild(texto);
+
+  if (respuesta.texto) {
+    const texto = document.createElement("p");
+    texto.className = "respuesta-texto";
+    texto.textContent = respuesta.texto;
+    cuerpo.appendChild(texto);
+  }
+
+  if (respuesta.gif_url) {
+    const gif = document.createElement("img");
+    gif.className = "respuesta-gif";
+    gif.src = respuesta.gif_url;
+    gif.alt = "GIF";
+    gif.loading = "lazy";
+    gif.addEventListener("click", function () {
+      if (window.YW_GALERIA) window.YW_GALERIA.abrirVisor([respuesta.gif_url], 0);
+    });
+    cuerpo.appendChild(gif);
+  }
 
   const acciones = document.createElement("div");
   acciones.className = "respuesta-acciones";
@@ -528,11 +563,23 @@ function crearRespuesta(respuesta, nombre, padreId, hilo, usuario) {
 async function cargarRespuestas() {
   formularioAbierto = null;
 
-  const { data, error } = await supabaseClient
+  // Con GIF si la base ya tiene la columna; si no, como antes.
+  let lectura = await supabaseClient
     .from("respuestas")
-    .select("id, texto, created_at, user_id, respuesta_a")
+    .select("id, texto, created_at, user_id, respuesta_a, gif_url")
     .eq("publicacion_id", publicacionId)
     .order("created_at", { ascending: true });
+
+  if (lectura.error) {
+    lectura = await supabaseClient
+      .from("respuestas")
+      .select("id, texto, created_at, user_id, respuesta_a")
+      .eq("publicacion_id", publicacionId)
+      .order("created_at", { ascending: true });
+  }
+
+  const data = lectura.data;
+  const error = lectura.error;
 
   if (error) {
     listaRespuestas.textContent = "No se pudieron cargar los comentarios.";
@@ -609,16 +656,19 @@ botonResponder.addEventListener("click", async function () {
   if (!sesion) return;
 
   const texto = textoRespuesta.value.trim();
-  if (!texto) {
-    mostrarMensaje("Escribí algo antes de comentar.", "error");
+  const gif = adjuntoGifComentario ? adjuntoGifComentario.valor() : null;
+
+  if (!texto && !gif) {
+    mostrarMensaje("Escribí algo o elegí un GIF antes de comentar.", "error");
     return;
   }
 
   botonResponder.disabled = true;
 
-  const { error } = await supabaseClient
-    .from("respuestas")
-    .insert({ publicacion_id: publicacionId, texto: texto });
+  const fila = { publicacion_id: publicacionId, texto: texto };
+  if (gif) fila.gif_url = gif;
+
+  const { error } = await supabaseClient.from("respuestas").insert(fila);
 
   botonResponder.disabled = false;
 
@@ -628,6 +678,7 @@ botonResponder.addEventListener("click", async function () {
   }
 
   textoRespuesta.value = "";
+  if (adjuntoGifComentario) adjuntoGifComentario.limpiar();
   mostrarMensaje("", "");
   cargarRespuestas();
 });
@@ -658,8 +709,8 @@ async function iniciar() {
   }
 
   const { data: autor } = await supabaseClient
-      .from("profiles")
-      .select("username, nombre_visible")
+    .from("profiles")
+    .select("username, nombre_visible")
     .eq("id", post.user_id)
     .maybeSingle();
   const nombre = autor ? autor.nombre_visible || autor.username : "usuario";
@@ -686,13 +737,19 @@ async function iniciar() {
 
     const { data: miPerfil } = await supabaseClient
       .from("profiles")
-            .select("username, nombre_visible")
+      .select("username, nombre_visible")
       .eq("id", sesion.user.id)
       .maybeSingle();
     avatarRespuesta.replaceWith(
       crearAvatar(miPerfil ? miPerfil.nombre_visible || miPerfil.username : "usuario", null, true)
     );
-    
+
+    if (window.YW_GIF) {
+      adjuntoGifComentario = window.YW_GIF.montarAdjunto({});
+      botonResponder.insertAdjacentElement("beforebegin", adjuntoGifComentario.boton);
+      compositorRespuesta.appendChild(adjuntoGifComentario.vista);
+    }
+
     compositorRespuesta.hidden = false;
   } else {
     avisoRespuesta.hidden = false;
