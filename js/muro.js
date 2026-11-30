@@ -37,7 +37,9 @@ const avisoFlotante = document.getElementById("aviso-flotante");
 const memoriaComunidad = window.YW_MEMORIA ? window.YW_MEMORIA.leer("comunidad") : null;
 
 let sesion = null;
-let imagenAdjunta = null;
+let adjuntos = [];
+let contadorAdjuntos = 0;
+let procesandoAdjuntos = false;
 let portadaAdjunta = null;
 let cantidadVisible =
   memoriaComunidad && Number(memoriaComunidad.cantidad) > PAGINA
@@ -130,9 +132,11 @@ async function prepararImagen(archivo) {
   return blob;
 }
 
-async function subirArchivo(bucket, blob, registro) {
+async function subirArchivo(bucket, blob, registro, extension) {
+  const ext = extension === "gif" ? "gif" : "jpg";
+  const tipoMime = ext === "gif" ? "image/gif" : "image/jpeg";
   const ruta =
-    sesion.user.id + "/" + Date.now() + "-" + Math.random().toString(36).slice(2, 8) + ".jpg";
+    sesion.user.id + "/" + Date.now() + "-" + Math.random().toString(36).slice(2, 8) + "." + ext;
   const workerSubida = "https://subir-img.yuriworld-avisos.workers.dev";
   const publicoR2 = "https://img.yuriworld.org/";
   try {
@@ -140,23 +144,24 @@ async function subirArchivo(bucket, blob, registro) {
     const token = actual.session ? actual.session.access_token : sesion.access_token;
     const respuesta = await fetch(workerSubida + "/" + bucket + "/" + ruta, {
       method: "PUT",
-      headers: { Authorization: "Bearer " + token, "Content-Type": "image/jpeg" },
+      headers: { Authorization: "Bearer " + token, "Content-Type": tipoMime },
       body: blob
     });
     if (!respuesta.ok) throw new Error("Worker " + respuesta.status);
     return publicoR2 + bucket + "/" + ruta;
   } catch (error) {
     console.warn("Subida a R2 falló, uso Supabase:", error);
-    return subirArchivoSupabase(bucket, blob, registro);
+    return subirArchivoSupabase(bucket, blob, registro, ext);
   }
 }
 
-async function subirArchivoSupabase(bucket, blob, registro) {
+async function subirArchivoSupabase(bucket, blob, registro, extension) {
+  const ext = extension === "gif" ? "gif" : "jpg";
   const ruta =
-    sesion.user.id + "/" + Date.now() + "-" + Math.random().toString(36).slice(2, 8) + ".jpg";
+    sesion.user.id + "/" + Date.now() + "-" + Math.random().toString(36).slice(2, 8) + "." + ext;
   const { error } = await supabaseClient.storage
     .from(bucket)
-    .upload(ruta, blob, { contentType: "image/jpeg", cacheControl: "31536000" });
+    .upload(ruta, blob, { contentType: ext === "gif" ? "image/gif" : "image/jpeg", cacheControl: "31536000" });
   if (error) throw error;
   registro.push({ bucket: bucket, ruta: ruta });
   return supabaseClient.storage.from(bucket).getPublicUrl(ruta).data.publicUrl;
@@ -170,8 +175,10 @@ async function borrarArchivo(bucket, direccion) {
 }
 
 function actualizarBotones() {
-  botonImagen.disabled = !panelRecomendacion.hidden;
-  botonRecomendacion.disabled = !!imagenAdjunta;
+  const llenos = adjuntos.length >= MAX_ADJUNTOS;
+  botonImagen.disabled = !panelRecomendacion.hidden || llenos;
+  botonGif.disabled = !panelRecomendacion.hidden || llenos;
+  botonRecomendacion.disabled = adjuntos.length > 0;
   botonRecomendacion.classList.toggle("activo", !panelRecomendacion.hidden);
 }
 
@@ -191,8 +198,11 @@ function limpiarRecomendacion() {
 function limpiarCompositor() {
   textoPublicacion.value = "";
   contador.textContent = "0/500";
-  imagenAdjunta = null;
-  vistaImagen.hidden = true;
+  adjuntos.forEach(function (item) {
+    if (item.tipo !== "giphy" && item.vista) URL.revokeObjectURL(item.vista);
+  });
+  adjuntos = [];
+  pintarAdjuntos();
   limpiarRecomendacion();
   actualizarBotones();
 }
@@ -353,7 +363,10 @@ async function borrarPublicacion(post) {
     return;
   }
 
-  await borrarArchivo("muro", post.imagen_url);
+  const imagenesBorrar = window.YW_GALERIA ? window.YW_GALERIA.imagenesDe(post) : [post.imagen_url];
+  for (const direccion of imagenesBorrar) {
+    await borrarArchivo("muro", direccion);
+  }
   if (!post.recomendacion_id) {
     await borrarArchivo("portadas", post.rec_portada_url);
   }
@@ -529,18 +542,27 @@ function crearPost(item, contexto) {
     cuerpo.appendChild(texto);
   }
 
-  if (post.imagen_url) {
-    const enlaceImagen = document.createElement("a");
-    enlaceImagen.className = "post-imagen";
-    enlaceImagen.href = post.imagen_url;
-    enlaceImagen.target = "_blank";
-    enlaceImagen.rel = "noopener";
-    const imagen = document.createElement("img");
-    imagen.src = post.imagen_url;
-    imagen.alt = "Imagen de la publicación";
-    imagen.loading = "lazy";
-    enlaceImagen.appendChild(imagen);
-    cuerpo.appendChild(enlaceImagen);
+  const imagenesPost = window.YW_GALERIA
+    ? window.YW_GALERIA.imagenesDe(post)
+    : post.imagen_url
+      ? [post.imagen_url]
+      : [];
+  if (imagenesPost.length > 0) {
+    if (window.YW_GALERIA) {
+      cuerpo.appendChild(window.YW_GALERIA.crearGrilla(imagenesPost));
+    } else {
+      const enlaceImagen = document.createElement("a");
+      enlaceImagen.className = "post-imagen";
+      enlaceImagen.href = imagenesPost[0];
+      enlaceImagen.target = "_blank";
+      enlaceImagen.rel = "noopener";
+      const imagen = document.createElement("img");
+      imagen.src = imagenesPost[0];
+      imagen.alt = "Imagen de la publicación";
+      imagen.loading = "lazy";
+      enlaceImagen.appendChild(imagen);
+      cuerpo.appendChild(enlaceImagen);
+    }
   }
 
   if (post.rec_titulo) {
@@ -569,7 +591,7 @@ function crearPost(item, contexto) {
 
   acciones.appendChild(comentar);
   acciones.appendChild(botonRepost);
-  acciones.appendChild(botonMeGusta);
+  acciones.appendChild(botonMeGusta
   acciones.appendChild(botonCompartir);
 
   cuerpo.appendChild(acciones);
@@ -602,7 +624,7 @@ async function cargarMuro() {
     vacio.textContent = soloRecomendaciones
       ? "Todavía no hay recomendaciones en la comunidad."
       : "Todavía no hay publicaciones. ¡Sé la primera persona en publicar!";
-  lista.replaceChildren(vacio);
+    lista.replaceChildren(vacio);
     botonCargarMas.hidden = true;
     return;
   }
@@ -703,29 +725,230 @@ botonImagen.addEventListener("click", function () {
   archivoImagen.click();
 });
 
-archivoImagen.addEventListener("change", async function () {
-  const archivo = archivoImagen.files[0];
-  archivoImagen.value = "";
-  if (!archivo) return;
+/* ---------- Imágenes y GIFs de la publicación (hasta 20) ---------- */
+const MAX_ADJUNTOS = 20;
+const LIMITE_GIF = 5 * 1024 * 1024;
 
-  try {
-    imagenAdjunta = await prepararImagen(archivo);
-    imagenPrevia.src = URL.createObjectURL(imagenAdjunta);
-    vistaImagen.hidden = false;
-    mostrarMensaje("", "");
-  } catch (error) {
-    imagenAdjunta = null;
-    vistaImagen.hidden = true;
-    mostrarMensaje(error.message, "error");
+(function () {
+  const estilo = document.createElement("style");
+  estilo.textContent = [
+    ".adjuntos { display: flex; gap: 8px; margin: 10px 0 0 56px; padding-bottom: 4px; overflow-x: auto; }",
+    ".adjunto { position: relative; flex: 0 0 auto; width: 88px; height: 88px; overflow: hidden; border-radius: 12px; background: var(--borde-suave); }",
+    ".adjunto img { display: block; width: 100%; height: 100%; object-fit: cover; }",
+    ".adjunto button { position: absolute; top: 4px; display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: none; border-radius: 50%; background: rgba(15, 10, 25, 0.72); color: #ffffff; font-size: 13px; cursor: pointer; }",
+    ".adjunto .adjunto-quitar { right: 4px; }",
+    ".adjunto .adjunto-editar { left: 4px; }",
+    ".adjunto-gif { position: absolute; bottom: 4px; left: 4px; padding: 1px 6px; border-radius: 6px; background: rgba(15, 10, 25, 0.72); color: #ffffff; font-size: 0.7rem; font-weight: 800; }",
+    ".adjuntos-total { margin: 4px 0 0 56px; color: var(--texto-suave); font-size: 0.8rem; }"
+  ].join("\n");
+  document.head.appendChild(estilo);
+})();
+
+const barraAdjuntos = document.createElement("div");
+barraAdjuntos.className = "adjuntos";
+barraAdjuntos.hidden = true;
+const totalAdjuntos = document.createElement("p");
+totalAdjuntos.className = "adjuntos-total";
+totalAdjuntos.hidden = true;
+vistaImagen.hidden = true;
+vistaImagen.insertAdjacentElement("afterend", totalAdjuntos);
+vistaImagen.insertAdjacentElement("afterend", barraAdjuntos);
+archivoImagen.multiple = true;
+
+const botonGif = document.createElement("button");
+botonGif.type = "button";
+botonGif.className = "icono-boton";
+botonGif.setAttribute("aria-label", "Agregar un GIF");
+botonGif.innerHTML = '<span style="font-size:0.8rem;font-weight:800;letter-spacing:0.02em">GIF</span>';
+botonRecomendacion.insertAdjacentElement("beforebegin", botonGif);
+
+function pintarAdjuntos() {
+  barraAdjuntos.replaceChildren();
+  barraAdjuntos.hidden = adjuntos.length === 0;
+  totalAdjuntos.hidden = adjuntos.length === 0;
+  totalAdjuntos.textContent = adjuntos.length + "/" + MAX_ADJUNTOS;
+
+  adjuntos.forEach(function (item) {
+    const celda = document.createElement("div");
+    celda.className = "adjunto";
+
+    const imagen = document.createElement("img");
+    imagen.src = item.vista;
+    imagen.alt = "";
+    celda.appendChild(imagen);
+
+    const quitar = document.createElement("button");
+    quitar.type = "button";
+    quitar.className = "adjunto-quitar";
+    quitar.setAttribute("aria-label", "Quitar");
+    quitar.textContent = "✕";
+    quitar.addEventListener("click", function () {
+      quitarAdjunto(item);
+    });
+    celda.appendChild(quitar);
+
+    if (item.tipo === "imagen") {
+      const editar = document.createElement("button");
+      editar.type = "button";
+      editar.className = "adjunto-editar";
+      editar.setAttribute("aria-label", "Editar la imagen");
+      editar.textContent = "✎";
+      editar.addEventListener("click", function () {
+        editarAdjunto(item);
+      });
+      celda.appendChild(editar);
+    } else {
+      const etiqueta = document.createElement("span");
+      etiqueta.className = "adjunto-gif";
+      etiqueta.textContent = "GIF";
+      celda.appendChild(etiqueta);
+    }
+
+    barraAdjuntos.appendChild(celda);
+  });
+
+  actualizarBotones();
+}
+
+function quitarAdjunto(item) {
+  if (item.tipo !== "giphy" && item.vista) URL.revokeObjectURL(item.vista);
+  adjuntos = adjuntos.filter(function (otro) {
+    return otro !== item;
+  });
+  pintarAdjuntos();
+}
+
+async function crearAdjunto(archivo) {
+  if (!archivo.type.startsWith("image/")) {
+    throw new Error("El archivo tiene que ser una imagen.");
   }
-  actualizarBotones();
+
+  // Los GIF se suben tal cual, para que no pierdan la animación.
+  if (archivo.type === "image/gif") {
+    if (archivo.size > LIMITE_GIF) {
+      throw new Error("El GIF pesa más de 5 MB. Elegí uno más liviano.");
+    }
+    contadorAdjuntos += 1;
+    return { id: contadorAdjuntos, tipo: "gif", blob: archivo, original: null, vista: URL.createObjectURL(archivo) };
+  }
+
+  const blob = await prepararImagen(archivo);
+  contadorAdjuntos += 1;
+  return { id: contadorAdjuntos, tipo: "imagen", blob: blob, original: archivo, vista: URL.createObjectURL(blob) };
+}
+
+async function editarAdjunto(item) {
+  if (!window.YW_RECORTE || !item.original) {
+    avisar("El editor de imágenes no está disponible.");
+    return;
+  }
+  try {
+    const blob = await window.YW_RECORTE.abrir(item.original, { titulo: "Editar imagen" });
+    if (!blob) return;
+    if (blob.size > 2 * 1024 * 1024) {
+      throw new Error("La imagen sigue pesando más de 2 MB. Probá con un formato más chico.");
+    }
+    URL.revokeObjectURL(item.vista);
+    item.blob = blob;
+    item.vista = URL.createObjectURL(blob);
+    mostrarMensaje("", "");
+    pintarAdjuntos();
+  } catch (error) {
+    mostrarMensaje(error.message || "No se pudo editar la imagen.", "error");
+  }
+}
+
+archivoImagen.addEventListener("change", async function () {
+  const archivos = Array.from(archivoImagen.files || []);
+  archivoImagen.value = "";
+  if (archivos.length === 0) return;
+
+  const lugar = MAX_ADJUNTOS - adjuntos.length;
+  if (lugar <= 0) {
+    mostrarMensaje("Podés adjuntar hasta " + MAX_ADJUNTOS + " imágenes.", "error");
+    return;
+  }
+
+  const aProcesar = archivos.slice(0, lugar);
+  let primerError = "";
+  procesandoAdjuntos = true;
+
+  for (let i = 0; i < aProcesar.length; i++) {
+    mostrarMensaje("Preparando " + (i + 1) + " de " + aProcesar.length + "...", "");
+    try {
+      adjuntos.push(await crearAdjunto(aProcesar[i]));
+    } catch (error) {
+      if (!primerError) primerError = error.message;
+    }
+  }
+
+  procesandoAdjuntos = false;
+  pintarAdjuntos();
+
+  if (primerError) {
+    mostrarMensaje(primerError, "error");
+  } else if (archivos.length > lugar) {
+    mostrarMensaje("Solo entran " + lugar + " más (el máximo es " + MAX_ADJUNTOS + "). Agregué las primeras.", "error");
+  } else {
+    mostrarMensaje("", "");
+  }
 });
 
-quitarImagen.addEventListener("click", function () {
-  imagenAdjunta = null;
-  vistaImagen.hidden = true;
-  actualizarBotones();
+botonGif.addEventListener("click", async function () {
+  if (!window.YW_GIF) {
+    avisar("El buscador de GIFs no está disponible.");
+    return;
+  }
+  if (adjuntos.length >= MAX_ADJUNTOS) {
+    mostrarMensaje("Podés adjuntar hasta " + MAX_ADJUNTOS + " imágenes.", "error");
+    return;
+  }
+  const elegido = await window.YW_GIF.elegir();
+  if (!elegido) return;
+  contadorAdjuntos += 1;
+  adjuntos.push({
+    id: contadorAdjuntos,
+    tipo: "giphy",
+    blob: null,
+    original: null,
+    vista: elegido.vista || elegido.url,
+    url: elegido.url
+  });
+  mostrarMensaje("", "");
+  pintarAdjuntos();
 });
+
+/* Sube todas las imágenes (de a 3 a la vez). Los GIF de GIPHY no se suben: se guarda el enlace. */
+async function subirAdjuntos(registro) {
+  const urls = new Array(adjuntos.length);
+  let siguiente = 0;
+  let hechos = 0;
+  let fallo = null;
+
+  async function trabajador() {
+    while (!fallo) {
+      const i = siguiente;
+      siguiente += 1;
+      if (i >= adjuntos.length) return;
+      const item = adjuntos[i];
+      try {
+        if (item.tipo === "giphy") {
+          urls[i] = item.url;
+        } else {
+          urls[i] = await subirArchivo("muro", item.blob, registro, item.tipo === "gif" ? "gif" : "jpg");
+        }
+        hechos += 1;
+        mostrarMensaje("Subiendo " + hechos + " de " + adjuntos.length + "...", "");
+      } catch (error) {
+        fallo = error;
+      }
+    }
+  }
+
+  await Promise.all([trabajador(), trabajador(), trabajador()]);
+  if (fallo) throw fallo;
+  return urls;
+}
 
 botonRecomendacion.addEventListener("click", function () {
   if (panelRecomendacion.hidden) {
@@ -759,6 +982,10 @@ recPortada.addEventListener("change", async function () {
 
 botonPublicar.addEventListener("click", async function () {
   if (!sesion) return;
+  if (procesandoAdjuntos) {
+    mostrarMensaje("Esperá un momento: se están preparando las imágenes.", "error");
+    return;
+  }
 
   const texto = textoPublicacion.value.trim();
   const conRecomendacion = !panelRecomendacion.hidden;
@@ -790,7 +1017,7 @@ botonPublicar.addEventListener("click", async function () {
       mostrarMensaje("Elegí la portada de la recomendación.", "error");
       return;
     }
-  } else if (!texto && !imagenAdjunta) {
+  } else if (!texto && adjuntos.length === 0) {
     mostrarMensaje("Escribí algo o adjuntá una imagen.", "error");
     return;
   }
@@ -804,8 +1031,10 @@ botonPublicar.addEventListener("click", async function () {
   try {
     const fila = { contenido: texto || null };
 
-    if (imagenAdjunta) {
-      fila.imagen_url = await subirArchivo("muro", imagenAdjunta, subidos);
+    if (adjuntos.length > 0) {
+      const urls = await subirAdjuntos(subidos);
+      fila.imagen_url = urls[0];
+      fila.imagenes = urls;
     }
 
     if (conRecomendacion) {
@@ -834,7 +1063,17 @@ botonPublicar.addEventListener("click", async function () {
       fila.rec_portada_url = urlPortada;
     }
 
-    const { error } = await supabaseClient.from("publicaciones").insert(fila);
+    let { error } = await supabaseClient.from("publicaciones").insert(fila);
+    if (error && fila.imagenes && /imagenes/i.test(error.message || "")) {
+      // La base todavía no tiene la columna de varias imágenes.
+      if (fila.imagenes.length === 1) {
+        const sinLista = Object.assign({}, fila);
+        delete sinLista.imagenes;
+        ({ error } = await supabaseClient.from("publicaciones").insert(sinLista));
+      } else {
+        throw new Error("Falta actualizar la base de datos para publicar varias imágenes.");
+      }
+    }
     if (error) throw error;
   } catch (error) {
     if (recomendacionId) {
@@ -893,4 +1132,3 @@ async function iniciar() {
 }
 
 iniciar();
-          
