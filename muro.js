@@ -588,8 +588,7 @@ function crearPost(item, contexto) {
   botonCompartir.addEventListener("click", function () {
     compartirPublicacion(post.id);
   });
-
-  acciones.appendChild(comentar);
+acciones.appendChild(comentar);
   acciones.appendChild(botonRepost);
   acciones.appendChild(botonMeGusta);
   acciones.appendChild(botonCompartir);
@@ -1132,3 +1131,5 @@ async function iniciar() {
 }
 
 iniciar();
+    
+                
