@@ -1,5 +1,5 @@
 (function () {
-  if (!/notificaciones\.html$/.test(window.location.pathname)) return;
+ if (!/notificaciones(\.html)?\/?$/.test(window.location.pathname)) return;
 
   const FUNCION = "https://ifgattjcckprijvpfypw.supabase.co/functions/v1/push";
 
