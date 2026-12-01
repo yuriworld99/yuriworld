@@ -1,6 +1,7 @@
 (function () {
  if (!/notificaciones(\.html)?\/?$/.test(window.location.pathname)) return;
-
+if (window.__pushIniciado) return;
+window.__pushIniciado = true;
   const FUNCION = "https://ifgattjcckprijvpfypw.supabase.co/functions/v1/push";
 
   function agregarEstilos(ruta) {
