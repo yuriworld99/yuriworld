@@ -591,7 +591,7 @@ function crearPost(item, contexto) {
 
   acciones.appendChild(comentar);
   acciones.appendChild(botonRepost);
-  acciones.appendChild(botonMeGusta
+  acciones.appendChild(botonMeGusta);
   acciones.appendChild(botonCompartir);
 
   cuerpo.appendChild(acciones);
