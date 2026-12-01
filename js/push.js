@@ -1,7 +1,8 @@
 (function () {
- if (!/notificaciones(\.html)?\/?$/.test(window.location.pathname)) return;
-if (window.__pushIniciado) return;
-window.__pushIniciado = true;
+  if (!/notificaciones(\.html)?\/?$/.test(window.location.pathname)) return;
+  if (window.__pushIniciado) return;
+  window.__pushIniciado = true;
+
   const FUNCION = "https://ifgattjcckprijvpfypw.supabase.co/functions/v1/push";
 
   function agregarEstilos(ruta) {
@@ -171,7 +172,6 @@ window.__pushIniciado = true;
 
       if (activa) {
         mostrar("Los avisos están activados en este celular.", [
-          { texto: "Enviarme un aviso de prueba", accion: probar },
           { texto: "Desactivar", accion: desactivar, suave: true }
         ]);
       } else {
@@ -186,3 +186,4 @@ window.__pushIniciado = true;
 
   iniciar();
 })();
+         
