@@ -35,11 +35,13 @@ const server=http.createServer((req,res)=>{
  const online=await page.evaluate(async()=>{const r=await fetch('/manifest.json');return r.json();});
  assert.equal(online.name,'YuriWorld');
  await page.evaluate(async()=>{await fetch('/index.html');});
+ // Stop the origin itself: Chromium offline emulation may not cover service-worker fetches.
+ await new Promise((resolve,reject)=>{server.close(err=>err?reject(err):resolve());server.closeAllConnections();});
  await context.setOffline(true);
  const offline=await page.evaluate(async()=>{const r=await fetch('/manifest.json');return r.json();});
  assert.deepEqual(offline,online);
  const fallback=await page.goto(origin+'/offline-missing.html');
- assert.equal(fallback.status(),200);
+ assert.equal(fallback.status(),200,'offline navigation must use cached index.html');
  assert.ok((await page.content()).includes('<html'));
  console.log('PWA cache isolation, offline cached resource and navigation fallback passed');
  }finally{await browser.close();server.close();}
