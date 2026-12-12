@@ -177,8 +177,9 @@
     const exportar=document.createElement("button"),importar=document.createElement("button"),archivo=document.createElement("input"),estado=document.createElement("p");
     exportar.type=importar.type="button";exportar.textContent="Exportar historial JSON";importar.textContent="Importar historial JSON";archivo.type="file";archivo.accept=".json,application/json";archivo.hidden=true;archivo.setAttribute("aria-label","Archivo de historial JSON");estado.setAttribute("role","status");
     const tipos=["historial","sesiones","ciclos"];
-    const normalizar=(t,h)=>t==="historial"?{fecha:h.fecha,progreso:{unidad:h.progreso.unidad,actual:h.progreso.actual,total:h.progreso.total}}:t==="sesiones"?{fecha:h.fecha,minutos:h.minutos,cantidad:h.cantidad,unidad:h.unidad}:{inicio:h.inicio,fin:h.fin};
-    const valido=(t,h)=>h&&typeof h==="object"&&!Array.isArray(h)&&(t==="historial"?typeof h.progreso?.unidad==="string":t==="sesiones"?typeof h.unidad==="string":true)&&seguimientoValido({...seguimientoVacio(),[t]:[h]});
+    const contenido=(t,h)=>t==="historial"?{fecha:h.fecha,progreso:{unidad:h.progreso.unidad,actual:h.progreso.actual,total:h.progreso.total}}:t==="sesiones"?{fecha:h.fecha,minutos:h.minutos,cantidad:h.cantidad,unidad:h.unidad}:{inicio:h.inicio,fin:h.fin};
+    const normalizar=(t,h)=>({...contenido(t,h),...(uuidValido(h.id)?{id:h.id}:{})});
+    const valido=(t,h)=>h&&typeof h==="object"&&!Array.isArray(h)&&(h.id===undefined||uuidValido(h.id))&&(t==="historial"?typeof h.progreso?.unidad==="string":t==="sesiones"?typeof h.unidad==="string":true)&&seguimientoValido({...seguimientoVacio(),[t]:[h]});
     const cifrar=document.createElement("button");cifrar.type="button";cifrar.textContent="Exportar historial cifrado";
     const exportarDatos=async(cifrado)=>{try{
       const datos=Object.create(null);
@@ -201,7 +202,7 @@
         for(const [k,s] of Object.entries(x.datos)){
           if(!/^[a-zA-Z0-9_-]{1,128}$/.test(k)||!s||!tipos.every(t=>Array.isArray(s[t])&&s[t].length<=500&&s[t].every(h=>valido(t,h))))throw Error("Registro inválido.");
           const r=Object.hasOwn(nuevo,k)?nuevo[k]:{nota:"",puntuacion:0};const seg=r.seguimiento||seguimientoVacio();
-          for(const t of tipos){const lista=seg[t]||[],conteo=new Map();for(const h of lista){const key=JSON.stringify(normalizar(t,h));conteo.set(key,(conteo.get(key)||0)+1);}for(const h of s[t]){const limpio=normalizar(t,h),key=JSON.stringify(limpio),n=conteo.get(key)||0;if(n){conteo.set(key,n-1);continue;}lista.push(limpio);agregados++;}if(lista.length>500)throw Error("Se supera el límite de 500 registros por tipo y obra.");seg[t]=lista;}
+          for(const t of tipos){const lista=seg[t]||[],conteo=new Map(),ids=new Map();for(const h of lista){const key=JSON.stringify(contenido(t,h));conteo.set(key,(conteo.get(key)||0)+1);if(h.id)ids.set(h.id,key);}const recibidos=new Set();for(const h of s[t]){const limpio=normalizar(t,h),key=JSON.stringify(contenido(t,h)),n=conteo.get(key)||0;if(limpio.id){if(recibidos.has(limpio.id))throw Error("UUID repetido en la copia.");recibidos.add(limpio.id);if(ids.has(limpio.id)){if(ids.get(limpio.id)!==key)throw Error("Conflicto de UUID: se conservan los datos actuales.");continue;}}else if(n){conteo.set(key,n-1);continue;}limpio.id=limpio.id||crypto.randomUUID();ids.set(limpio.id,key);lista.push(limpio);agregados++;}if(lista.length>500)throw Error("Se supera el límite de 500 registros por tipo y obra.");seg[t]=lista;}
           r.seguimiento=seg;nuevo[k]=r;
         }
         if(!agregados){estado.textContent="No hay registros nuevos.";return;}
