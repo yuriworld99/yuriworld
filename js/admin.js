@@ -113,7 +113,16 @@
   buscar.addEventListener("keydown", e => { if (e.key === "Enter") aplicar(); });
   controles.style.flexWrap = "wrap";
   const agrupar = document.createElement("input"); agrupar.type = "checkbox";
-  const etiquetaGrupo = document.createElement("label"); etiquetaGrupo.append(agrupar, " Agrupar página por contenido");
+  const etiquetaGrupo = document.createElement("label"); etiquetaGrupo.append(agrupar, " Agrupar por contenido");
+  const clavePrioridades = "yw_admin_prioridades_v1:"+sesion.user.id;
+  let manuales = new Map();
+  try {
+    const guardado=JSON.parse(localStorage.getItem(clavePrioridades)||"[]");
+    if(Array.isArray(guardado)) manuales=new Map(guardado.filter(x=>Array.isArray(x)&&typeof x[0]==="string"&&Number.isInteger(x[1])&&x[1]>=0&&x[1]<=3));
+  } catch {}
+  const claveGrupo = d=>JSON.stringify([d.tipo,d.objeto_id]);
+  const niveles=["Normal","Media","Alta","Urgente"];
+  const prioridad = ds=>manuales.get(claveGrupo(ds[0])) ?? (ds.some(d=>d.motivo==="acoso"||d.motivo==="contenido_inapropiado") ? 2 : new Set(ds.map(d=>d.denunciante_id).filter(Boolean)).size>=3 ? 1 : 0);
   agrupar.addEventListener("change", aplicar);
   controles.append(etiquetaGrupo, buscar, alcance, zona, tipoFiltro, motivoFiltro, desde, hasta, aplicarBoton, limpiar, orden, anterior, siguiente, indicador);
   lista.before(controles);
@@ -375,6 +384,8 @@
     if (hasta.value) { const fin = new Date(hasta.value + "T00:00:00"); fin.setDate(fin.getDate()+1); consulta = consulta.lt("created_at", fin.toISOString()); }
     let denuncias, error, limiteAlcanzado = false;
     const termino = buscar.value.trim();
+    const agrupada=agrupar.checked;
+    let gruposPagina=[];
     if (termino && alcance.value !== "detalle") {
       // Buscar por lotes en las denuncias autorizadas, sin depender de nuevas relaciones SQL.
       const modo = alcance.value;
@@ -413,7 +424,7 @@
           const campos=modo==="usuarios"?[nombres.get(d.denunciante_id),nombres.get(o.user_id),o.username]:[o.titulo,o.contenido,o.rec_titulo,o.texto,o.descripcion,o.autor,o.username];
           if(campos.some(v=>v!=null&&contiene(v))) coincidencias.push(d);
         }
-        if(coincidencias.length > (pagina+1)*tamano || lote.data.length<50) break;
+        if((!agrupada && coincidencias.length > (pagina+1)*tamano) || lote.data.length<50) break;
         if(offset>=9950){
           const extra=await consulta.range(10000,10000);
           if(turno!==solicitud||!autorizado)return;
@@ -422,7 +433,17 @@
           break;
         }
       }
-      denuncias=coincidencias.slice(pagina*tamano,(pagina+1)*tamano+1);
+      denuncias=agrupada?coincidencias:coincidencias.slice(pagina*tamano,(pagina+1)*tamano+1);
+    } else if (agrupada) {
+      denuncias=[];
+      for(let offset=0;offset<=10000;offset+=50){
+        const r=await consulta.order("created_at",{ascending:ascendente}).order("id",{ascending:ascendente}).range(offset,Math.min(offset+49,10000));
+        if(turno!==solicitud||!autorizado)return;
+        if(r.error||!Array.isArray(r.data)){error=true;break;}
+        if(offset===10000){limiteAlcanzado=r.data.length>0;break;}
+        denuncias.push(...r.data);
+        if(r.data.length<50)break;
+      }
     } else {
       ({data:denuncias,error}=await consulta.order("created_at", { ascending: ascendente }).order("id", { ascending: ascendente }).range(pagina*tamano,pagina*tamano+tamano));
     }
@@ -433,10 +454,18 @@
       return;
     }
 
+    if(agrupada){
+      const grupos=new Map();
+      for(const d of denuncias){const k=claveGrupo(d);if(!grupos.has(k))grupos.set(k,[]);grupos.get(k).push(d);}
+      const todos=[...grupos.values()].sort((a,b)=>prioridad(b)-prioridad(a));
+      gruposPagina=todos.slice(pagina*tamano,(pagina+1)*tamano);
+      siguiente.disabled=todos.length<=(pagina+1)*tamano;
+      denuncias=gruposPagina.flat();
+      indicador.textContent+=" — "+todos.length+" grupos encontrados";
+    }else siguiente.disabled = denuncias.length <= tamano;
     anterior.disabled = pagina === 0;
-    siguiente.disabled = denuncias.length <= tamano;
     if (limiteAlcanzado) indicador.textContent += " — Búsqueda parcial: límite de 10.000 denuncias. Acotá los filtros.";
-    denuncias.splice(tamano);
+    if(!agrupada) denuncias.splice(tamano);
     if (denuncias.length === 0) {
       lista.textContent = limiteAlcanzado ? "No hay coincidencias en las primeras 10.000 denuncias examinadas." : "No hay denuncias en esta lista.";
       return;
@@ -520,30 +549,28 @@
     }
 
     const fragmento = document.createDocumentFragment();
-    const grupos = new Map();
-    for (const d of denuncias) {
-      const clave = JSON.stringify([d.tipo,d.objeto_id]);
-      if (!grupos.has(clave)) grupos.set(clave,[]);
-      grupos.get(clave).push(d);
-    }
-    function tarjeta(d) {
-      const objeto = objetos[d.tipo]?.[d.objeto_id];
-      return crearDenuncia(d,objeto,nombres);
-    }
-    if (!agrupar.checked) denuncias.forEach(d=>fragmento.appendChild(tarjeta(d)));
-    else {
-      const prioridad = ds => ds.some(d=>d.motivo==="acoso"||d.motivo==="contenido_inapropiado") ? 2 : new Set(ds.map(d=>d.denunciante_id).filter(Boolean)).size>=3 ? 1 : 0;
-      const ordenados = [...grupos.values()].sort((a,b)=>prioridad(b)-prioridad(a));
-      for (const ds of ordenados) {
-        const grupo = document.createElement("details");
-        grupo.className="den-grupo";
-        const resumen = document.createElement("summary");
-        const cantidad = new Set(ds.map(d=>d.denunciante_id).filter(Boolean)).size;
-        resumen.textContent=(TIPOS[ds[0].tipo]||ds[0].tipo)+" — "+ds.length+" denuncias en esta página · "+cantidad+" denunciantes distintos · Prioridad orientativa: "+["Normal","Media","Alta"][prioridad(ds)];
-        grupo.append(resumen);
-        ds.forEach(d=>grupo.append(tarjeta(d)));
-        fragmento.append(grupo);
-      }
+    function tarjeta(d) { return crearDenuncia(d,objetos[d.tipo]?.[d.objeto_id],nombres); }
+    if (!agrupada) denuncias.forEach(d=>fragmento.appendChild(tarjeta(d)));
+    else for(const ds of gruposPagina){
+      const grupo=document.createElement("details");grupo.className="den-grupo";
+      const resumen=document.createElement("summary");
+      const clave=claveGrupo(ds[0]);
+      const cantidad=new Set(ds.map(d=>d.denunciante_id).filter(Boolean)).size;
+      resumen.textContent=(TIPOS[ds[0].tipo]||ds[0].tipo)+" — "+ds.length+" denuncias coincidentes · "+cantidad+" denunciantes distintos · Prioridad "+(manuales.has(clave)?"manual local: ":"orientativa: ")+niveles[prioridad(ds)];
+      grupo.append(resumen);
+      const selector=filtro("Prioridad manual local",{"0":"Normal","1":"Media","2":"Alta","3":"Urgente"});
+      selector.options[0].textContent="Automática";
+      selector.value=manuales.has(clave)?String(manuales.get(clave)):"";
+      selector.addEventListener("change",()=>{
+        if(!autorizado||turno!==solicitud)return;
+        const copia=new Map(manuales);
+        if(selector.value==="")copia.delete(clave);else copia.set(clave,Number(selector.value));
+        try{localStorage.setItem(clavePrioridades,JSON.stringify([...copia]));manuales=copia;aplicar();}
+        catch{selector.value=manuales.has(clave)?String(manuales.get(clave)):"";alert("No se pudo guardar la prioridad local.");}
+      });
+      grupo.append(selector);
+      ds.forEach(d=>grupo.append(tarjeta(d)));
+      fragmento.append(grupo);
     }
     if (turno === solicitud && autorizado) lista.replaceChildren(fragmento);
   }
