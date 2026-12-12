@@ -47,7 +47,7 @@ const assert=require('node:assert/strict');
  await bib.evaluate(()=>{
   window.ranges=[];
   const rows=Array.from({length:521},(_,i)=>({recomendacion_id:i,estado:i%2?'leyendo':'completada',recomendaciones:{id:i,titulo:i===520?'Última obra':'Obra '+String(i).padStart(3,'0'),autor:i===520?'Ángela':'Autor',portada_url:'data:,'}}));
-  window.supabaseClient={auth:{async getSession(){return {data:{session:{user:{id:'u'}}}};}},from(){return {select(){return this;},eq(){return this;},order(){return this;},update(){return this;},async maybeSingle(){return {data:{username:'test'}};},async range(a,b){ranges.push([a,b]);return {data:rows.slice(a,b+1)};}};}};
+  window.supabaseClient={auth:{async getSession(){return {data:{session:{user:{id:'u'}}}};}},from(){return {select(){return this;},eq(){return this;},order(){return this;},update(value){patch=value;return this;},async maybeSingle(){return {data:{username:'test'}};},async range(a,b){ranges.push([a,b]);return {data:rows.slice(a,b+1)};}};}};
  });
  await bib.addScriptTag({path:'js/biblioteca-core.js'});
  await bib.addScriptTag({path:'js/biblioteca.js'});
@@ -664,13 +664,13 @@ const assert=require('node:assert/strict');
  async function abrirAdmin(mode,account='u'){
   await admin.setContent(fs.readFileSync('admin.html','utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,''));
   await admin.evaluate(({mode,account})=>{
-   window.adminCalls=[];window.volumeRanges=[];window.volumePause=false;window.releaseVolume=null;window.releaseOld=null;window.releaseCount=null;window.countCalls=0;
+   window.resolutionUpdates=[];window.resolutionError=false;window.resolutionPause=false;window.releaseResolution=null;window.adminCalls=[];window.volumeRanges=[];window.volumePause=false;window.releaseVolume=null;window.releaseOld=null;window.releaseCount=null;window.countCalls=0;
    window.supabaseClient={auth:{
     async getSession(){return {data:{session:mode==='anon'?null:{user:{id:account}}},error:mode==='sessionError'?{}:null};},
     onAuthStateChange(fn){window.changeAdminSession=fn;}
    },from(table){
     adminCalls.push(table);
-    let state='',head=false,ascending=false,filters={};
+    let state='',head=false,ascending=false,filters={},patch=null;
     return {select(fields,opts){head=!!opts?.head;return this;},eq(k,v){if(k==='estado')state=v;else filters[k]=v;return this;},ilike(k,v){filters.search=v.slice(1,-1);return this;},gte(k,v){filters.from=v;return this;},lt(k,v){filters.to=v;return this;},order(k,o){ascending=o.ascending;return this;},update(){return this;},
      async maybeSingle(){return {data:mode==='user'?null:{user_id:'u'},error:mode==='permissionError'?{}:null};},
      async range(start,end){
@@ -703,6 +703,7 @@ const assert=require('node:assert/strict');
      },
      async in(k,ids){if(mode.startsWith('volume:'))return {data:ids.map(id=>({id,username:id,descripcion:Number(id)%200===0?'coincidencia dispersa':Number(id)<60?'grupo frecuente':''}))};if(mode==='mixed')return {data:ids.map(id=>({id,username:id==='reporter'?'Denunciante especial':id,user_id:'u',titulo:table==='muro_publicaciones'?'Publicacion especial':table==='recomendaciones'?'Recomendacion especial':'',texto:table==='respuestas'?'Comentario especial':'',autor:'Autora',publicacion_id:'0'}))};return {data:ids.map(id=>({id,username:mode==='pagination'&&id==='102'?'Shion':id,descripcion:mode==='pagination'&&id==='102'?'Contenido especial':''}))};},
      then(resolve){
+      if(patch){window.resolutionUpdates.push(patch);const done=()=>resolve({error:window.resolutionError?{message:'simulated'}:null});if(window.resolutionPause){window.releaseResolution=done;return;}done();return;}
       if(mode==='countRace'&&head&&state==='pendiente'){
        if(++window.countCalls===1){window.releaseCount=()=>resolve({count:99});return;}
        resolve({count:7});return;
@@ -980,6 +981,37 @@ const assert=require('node:assert/strict');
  assert.equal(await admin.evaluate(()=>JSON.parse(localStorage.getItem('yw_admin_notas_v1:u')).length),1000);
  await admin.evaluate(()=>localStorage.removeItem('yw_admin_notas_v1:u'));
  console.log('Admin local notes CRUD, reload, account isolation, quota and corruption passed');
+ await abrirAdmin('groups');
+ await admin.waitForFunction(()=>document.querySelectorAll('.denuncia').length===6);
+ const caso=admin.locator('.denuncia').first();
+ await caso.getByRole('button',{name:'Marcar como revisada'}).click();
+ await caso.getByLabel('Motivo de resolución',{exact:true}).selectOption('personalizado');
+ await caso.getByLabel('Motivo personalizado').evaluate(el=>el.value='x'.repeat(1001));
+ await caso.getByRole('button',{name:'Confirmar resolución'}).click();
+ assert.match(await caso.locator('.den-resolucion-form [role=status]').textContent(),/1000/);
+ assert.equal(await admin.evaluate(()=>resolutionUpdates.length),0);
+ await caso.getByLabel('Motivo personalizado').fill('Motivo <b>personal</b>');
+ await admin.evaluate(()=>{window.resolutionError=true;});
+ await caso.getByRole('button',{name:'Confirmar resolución'}).click();
+ await caso.getByText('No se pudo actualizar la denuncia.',{exact:true}).waitFor();
+ assert.equal(await admin.evaluate(()=>localStorage.getItem('yw_admin_resoluciones_v1:u')),null);
+ await admin.evaluate(()=>{window.resolutionError=false;window.resolutionPause=true;});
+ await caso.getByRole('button',{name:'Confirmar resolución'}).click();
+ await admin.waitForFunction(()=>typeof releaseResolution==='function');
+ await caso.getByRole('button',{name:'Confirmar resolución'}).evaluate(el=>el.click());
+ assert.equal(await admin.evaluate(()=>resolutionUpdates.length),2);
+ await admin.evaluate(()=>releaseResolution());
+ await admin.waitForFunction(()=>JSON.parse(localStorage.getItem('yw_admin_resoluciones_v1:u')||'[]').length===1);
+ await admin.reload();
+ await abrirAdmin('groups','other-admin');
+ await admin.waitForFunction(()=>document.querySelectorAll('.denuncia').length===6);
+ assert.equal(await admin.locator('.den-resolucion').count(),0);
+ await admin.reload();
+ await abrirAdmin('groups');
+ await admin.waitForFunction(()=>document.querySelectorAll('.denuncia').length===6);
+ assert.match(await caso.locator('.den-resolucion').textContent(),/Motivo <b>personal<\/b>/);
+ assert.equal(await caso.locator('.den-resolucion b').count(),0);
+ await admin.evaluate(()=>localStorage.removeItem('yw_admin_resoluciones_v1:u'));
  await abrirAdmin('mixed');
  await admin.locator('.den-detalle').filter({hasText:'Caso 0'}).waitFor();
  for(const [scope,term,id] of [['contenido','Publicacion especial',0],['contenido','Comentario especial',1],['contenido','Recomendacion especial',2],['usuarios','Denunciante especial',3]]){
