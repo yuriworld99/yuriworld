@@ -668,13 +668,13 @@ const assert=require('node:assert/strict');
     onAuthStateChange(fn){window.changeAdminSession=fn;}
    },from(table){
     adminCalls.push(table);
-    let state='',head=false,ascending=false;
-    return {select(fields,opts){head=!!opts?.head;return this;},eq(k,v){state=v;return this;},order(k,o){ascending=o.ascending;return this;},update(){return this;},
+    let state='',head=false,ascending=false,filters={};
+    return {select(fields,opts){head=!!opts?.head;return this;},eq(k,v){if(k==='estado')state=v;else filters[k]=v;return this;},ilike(k,v){filters.search=v.slice(1,-1);return this;},gte(k,v){filters.from=v;return this;},lt(k,v){filters.to=v;return this;},order(k,o){ascending=o.ascending;return this;},update(){return this;},
      async maybeSingle(){return {data:mode==='user'?null:{user_id:'u'},error:mode==='permissionError'?{}:null};},
      async range(start,end){
       if(mode==='pagination'){
        const rows=Array.from({length:103},(_,i)=>({id:String(i),tipo:'perfil',objeto_id:String(i),motivo:'otro',detalle:'Fila '+i,estado:state,created_at:'2026-01-01',denunciante_id:'u'}));
-       return {data:(ascending?rows:rows.reverse()).slice(start,end+1)};
+       const matched=rows.filter(r=>(!filters.tipo||r.tipo===filters.tipo)&&(!filters.motivo||r.motivo===filters.motivo)&&(!filters.search||r.detalle.toLowerCase().includes(filters.search.toLowerCase()))&&(!filters.from||Date.parse(r.created_at)>=Date.parse(filters.from))&&(!filters.to||Date.parse(r.created_at)<Date.parse(filters.to))); return {data:(ascending?matched:matched.reverse()).slice(start,end+1)};
       }
       return this.limit();
      },
@@ -792,6 +792,18 @@ const assert=require('node:assert/strict');
  await admin.getByLabel('Orden de denuncias').selectOption('antiguas');
  await admin.waitForFunction(()=>document.querySelector('.den-detalle')?.textContent==='Fila 0');
  assert.equal(await admin.getByRole('button',{name:'Anterior',exact:true}).isDisabled(),true);
+ await admin.getByLabel('Buscar denuncias').fill('fila 102');
+ await admin.getByRole('button',{name:'Buscar y filtrar'}).click();
+ await admin.waitForFunction(()=>document.querySelector('.den-detalle')?.textContent==='Fila 102'&&document.querySelectorAll('.denuncia').length===1);
+ await admin.getByLabel('Tipo de denuncia').selectOption('comentario');
+ await admin.getByRole('button',{name:'Buscar y filtrar'}).click();
+ await admin.locator('#lista-denuncias').filter({hasText:'No hay denuncias'}).waitFor();
+ await admin.getByRole('button',{name:'Limpiar filtros'}).click();
+ await admin.waitForFunction(()=>document.querySelectorAll('.denuncia').length===50);
+ await admin.getByLabel('Desde',{exact:true}).fill('2026-02-01');
+ await admin.getByLabel('Hasta',{exact:true}).fill('2026-01-01');
+ await admin.getByRole('button',{name:'Buscar y filtrar'}).click();
+ await admin.locator('#lista-denuncias').filter({hasText:'intervalo de fechas no es válido'}).waitFor();
  await admin.close();
  console.log('Admin access, session, navigation, counters, errors and responsive checks passed');
  const visual=await browser.newPage();
