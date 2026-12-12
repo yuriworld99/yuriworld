@@ -55,11 +55,13 @@
   let autorizado = true;
   let solicitud = 0;
   let solicitudConteos = 0;
+  let limpiarHistorialSesion=()=>{};
   function cerrarPanel() {
     autorizado = false;
     solicitud++;
     solicitudConteos++;
     lista.replaceChildren();
+    limpiarHistorialSesion();
     contenido.hidden = true;
     estado.hidden = false;
     estado.textContent = "La sesión cambió. Recargá la página para comprobar los permisos.";
@@ -285,7 +287,7 @@
     }
   }
   document.querySelectorAll('[data-seccion="resumen"],[data-seccion="denuncias"]').forEach(b=>b.addEventListener("click",()=>{historial.hidden=true;resultadosHistorial.replaceChildren();}));
-  supabaseClient.auth.onAuthStateChange((evento,nueva)=>{if(!nueva||nueva.user.id!==sesion.user.id){historial.hidden=true;resultadosHistorial.replaceChildren();estadoHistorial.textContent="";buscarHistorial.value=idHistorial.value="";}});
+  limpiarHistorialSesion=()=>{historial.hidden=true;resultadosHistorial.replaceChildren();estadoHistorial.textContent="";buscarHistorial.value=idHistorial.value="";};
   function solicitarResolucion(denuncia,nuevoEstado,tarjeta){
     if(!autorizado||!tarjeta.isConnected||resolviendo.has(denuncia.id)||tarjeta.querySelector(".den-resolucion-form"))return;
     const turno=solicitud;
