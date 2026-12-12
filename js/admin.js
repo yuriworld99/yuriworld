@@ -154,8 +154,52 @@
     if(!autorizado||catalogo.hidden||!boton.isConnected)return;
     fichaCatalogo.replaceChildren();const h=document.createElement("h3");h.textContent=textoCatalogo(obra.titulo);
     const volver=crearBoton("Volver al listado","",()=>{cerrarFichaCatalogo();boton.focus();});
-    fichaCatalogo.append(h,portadaCatalogo(obra),crearParrafo("","ID: "+String(obra.id)),crearParrafo("","Autor/a: "+textoCatalogo(obra.autor)),crearParrafo("","Géneros: "+generosCatalogo(obra.generos)),crearParrafo("","Sinopsis: "+textoCatalogo(obra.sinopsis)),crearParrafo("","Sección: "+textoCatalogo(obra.seccion)),crearParrafo("","Clasificación: "+(obra.es_18===true?"18+":obra.es_18===false?"General":"Sin información")),crearParrafo("","Fecha de creación: "+textoCatalogo(obra.created_at)),volver);
+    fichaCatalogo.append(h,portadaCatalogo(obra),crearParrafo("","ID: "+String(obra.id)),crearParrafo("","Autor/a: "+textoCatalogo(obra.autor)),crearParrafo("","Géneros: "+generosCatalogo(obra.generos)),crearParrafo("","Sinopsis: "+textoCatalogo(obra.sinopsis)),crearParrafo("","Sección: "+textoCatalogo(obra.seccion)),crearParrafo("","Clasificación: "+(obra.es_18===true?"18+":obra.es_18===false?"General":"Sin información")),crearParrafo("","Fecha de creación: "+textoCatalogo(obra.created_at)),crearBoton("Editar información (simulación)","",()=>editarObraCatalogo(obra,boton)),volver);
     obrasCatalogo.hidden=true;filtrosCatalogo.hidden=true;barraCatalogo.hidden=true;indicadorCatalogo.hidden=true;fichaCatalogo.hidden=false;volver.focus();
+  }
+  function editarObraCatalogo(obra,boton){
+    if(!autorizado||catalogo.hidden||fichaCatalogo.hidden||!boton.isConnected)return;
+    const turno=turnoCatalogo;
+    const original={titulo:obra.titulo??null,autor:obra.autor??null,sinopsis:obra.sinopsis??null,generos:Array.isArray(obra.generos)?obra.generos.slice():obra.generos??null,seccion:obra.seccion??null,es_18:obra.es_18??null};
+    const campos=[["titulo","Título",300],["autor","Autor/a",300],["sinopsis","Sinopsis",10000],["generos","Géneros (uno por línea)",4000],["seccion","Sección",120],["es_18","Clasificación por edad",0]];
+    const editor=document.createElement("form");editor.id="catalogo-editor";editor.className="catalogo-editor";
+    const h=document.createElement("h3");h.textContent="Editar información (simulación)";
+    const aviso=crearParrafo("","Los cambios son temporales. No se guardan en Supabase ni modifican el listado.");
+    const estadoEditor=crearParrafo("","");estadoEditor.setAttribute("role","status");
+    const controlesEditor={};const inicial={};
+    function valorCampo(k,v){return k==="es_18"?(v===true?"true":v===false?"false":"null"):k==="generos"&&Array.isArray(v)?v.join("\n"):typeof v==="string"?v:"";}
+    for(const [k,n,max] of campos){
+      const label=document.createElement("label");label.textContent=n;
+      const input=document.createElement(k==="es_18"?"select":k==="sinopsis"||k==="generos"?"textarea":"input");
+      if(k==="es_18"){for(const [v,t] of [["null","Sin información"],["false","General"],["true","18+"]]){const o=document.createElement("option");o.value=v;o.textContent=t;input.append(o);}}
+      else{input.maxLength=max;if(k==="sinopsis"||k==="generos")input.rows=5;}
+      inicial[k]=valorCampo(k,original[k]);input.value=inicial[k];controlesEditor[k]=input;label.append(input);editor.append(label);
+    }
+    const comparacion=document.createElement("div");comparacion.id="catalogo-comparacion";
+    const preview=document.createElement("section");preview.id="catalogo-vista-previa";preview.hidden=true;
+    const vigente=()=>autorizado&&!catalogo.hidden&&!fichaCatalogo.hidden&&turno===turnoCatalogo&&editor.isConnected;
+    function leer(){
+      const datos={...original};
+      for(const [k,,max] of campos){const v=controlesEditor[k].value;if(max&&v.length>max)throw Error("El campo supera el límite permitido.");if(v===inicial[k])continue;
+        datos[k]=k==="es_18"?v==="true"?true:v==="false"?false:null:k==="generos"?v.split("\n").map(x=>x.trim()).filter(Boolean):v.trim();
+      }
+      if(typeof datos.titulo!=="string"||!datos.titulo.trim())throw Error("El título es obligatorio.");
+      return datos;
+    }
+    function mostrar(k,v){return k==="es_18"?(v===true?"18+":v===false?"General":"Sin información"):k==="generos"?generosCatalogo(v):textoCatalogo(v);}
+    function actualizar(ver=false){
+      if(!vigente())return;comparacion.replaceChildren();preview.replaceChildren();preview.hidden=true;estadoEditor.textContent="";
+      try{const datos=leer();let cambios=0;
+        for(const [k,n] of campos){if(JSON.stringify(datos[k])===JSON.stringify(original[k]))continue;cambios++;const fila=document.createElement("div");fila.className="catalogo-cambio";fila.append(crearParrafo("",n),crearParrafo("","Original: "+mostrar(k,original[k])),crearParrafo("","Modificado: "+mostrar(k,datos[k])));comparacion.append(fila);}
+        estadoEditor.textContent=cambios?cambios+" campos modificados.":"Sin cambios.";
+        if(ver){const titulo=document.createElement("h4");titulo.textContent="Vista previa simulada";preview.append(titulo,portadaCatalogo({...obra,titulo:datos.titulo}));for(const [k,n] of campos)preview.append(crearParrafo("",n+": "+mostrar(k,datos[k])));preview.hidden=false;}
+      }catch(e){estadoEditor.textContent=e.message;}
+    }
+    editor.addEventListener("input",()=>actualizar());editor.addEventListener("change",()=>actualizar());
+    editor.addEventListener("submit",e=>{e.preventDefault();actualizar(true);});
+    const acciones=document.createElement("div");acciones.className="admin-secciones";
+    acciones.append(crearBoton("Vista previa simulada","",()=>actualizar(true)),crearBoton("Restaurar originales","",()=>{if(!vigente())return;for(const [k] of campos)controlesEditor[k].value=inicial[k];actualizar();}),crearBoton("Cancelar edición","",()=>{if(vigente())abrirFichaCatalogo(obra,boton);}));
+    editor.append(acciones,estadoEditor,comparacion,preview);fichaCatalogo.replaceChildren(h,aviso,editor);controlesEditor.titulo.focus();actualizar();
   }
   function renderObrasCatalogo(filas){
     obrasCatalogo.replaceChildren();
