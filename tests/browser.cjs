@@ -69,5 +69,20 @@ const assert=require('node:assert/strict');
  await comments.getByRole('button',{name:'Borrar',exact:true}).waitFor({state:'hidden'});
  assert.equal(await comments.evaluate(()=>calls.length),2);
  console.log('Chromium comment reactions and menu test passed');
+ const visual=await browser.newPage();
+ await visual.route('**/*',route=>route.abort());
+ for(const width of [390,1280]){
+  await visual.setViewportSize({width,height:800});
+  for(const theme of ['light','dark']){
+   for(const mode of ['comunidad','pagina-perfil']){
+    await visual.setContent('<main class="muro perfil"><article class="post"><header class="post-cabecera">Yuri</header><div class="post-acciones"><button>Me gusta</button></div></article></main>');
+    await visual.evaluate(({theme,mode})=>{document.documentElement.dataset.theme=theme;document.body.className=mode;},{theme,mode});
+    for(const file of ['style','muro','comunidad',...(mode==='pagina-perfil'?['perfil-x','perfil-tabs']:[])]) await visual.addStyleTag({path:'css/'+file+'.css'});
+    const computed=await visual.evaluate(()=>{const p=getComputedStyle(document.querySelector('.post')),h=getComputedStyle(document.querySelector('.post-cabecera')),a=getComputedStyle(document.querySelector('.post-acciones'));return {padding:p.padding,border:p.borderBottomWidth,radius:p.borderRadius,bg:p.backgroundColor,position:h.position,align:h.alignItems,justify:a.justifyContent,max:a.maxWidth,margin:a.margin,scheme:getComputedStyle(document.documentElement).colorScheme};});
+    assert.deepEqual(computed,{padding:'12px 16px',border:'1px',radius:'0px',bg:'rgba(0, 0, 0, 0)',position:'relative',align:'center',justify:'space-between',max:'420px',margin:'6px 0px 0px -8px',scheme:theme});
+   }
+  }
+ }
+ console.log('Chromium shared CSS checks passed for light/dark and mobile/desktop');
  } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
