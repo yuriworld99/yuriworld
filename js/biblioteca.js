@@ -166,7 +166,38 @@
     };
     mas.onclick=()=>{limite+=50;actualizarHistorial();};
     panel.addEventListener("toggle",actualizarHistorial);
-    panel.append(resumen,filtros,listaHistorial,mas);nav.before(panel);
+    const exportar=document.createElement("button"),importar=document.createElement("button"),archivo=document.createElement("input"),estado=document.createElement("p");
+    exportar.type=importar.type="button";exportar.textContent="Exportar historial JSON";importar.textContent="Importar historial JSON";archivo.type="file";archivo.accept=".json,application/json";archivo.hidden=true;archivo.setAttribute("aria-label","Archivo de historial JSON");estado.setAttribute("role","status");
+    const tipos=["historial","sesiones","ciclos"];
+    const normalizar=(t,h)=>t==="historial"?{fecha:h.fecha,progreso:{unidad:h.progreso.unidad,actual:h.progreso.actual,total:h.progreso.total}}:t==="sesiones"?{fecha:h.fecha,minutos:h.minutos,cantidad:h.cantidad,unidad:h.unidad}:{inicio:h.inicio,fin:h.fin};
+    const valido=(t,h)=>h&&typeof h==="object"&&!Array.isArray(h)&&(t==="historial"?typeof h.progreso?.unidad==="string":t==="sesiones"?typeof h.unidad==="string":true)&&seguimientoValido({...seguimientoVacio(),[t]:[h]});
+    exportar.onclick=()=>{
+      const datos=Object.create(null);
+      for(const [k,r] of Object.entries(personales)){if(!r.seguimiento)continue;const s=Object.fromEntries(tipos.map(t=>[t,(r.seguimiento[t]||[]).map(h=>normalizar(t,h))]));if(tipos.some(t=>s[t].length))datos[k]=s;}
+      const blob=new Blob([JSON.stringify({formato:"yuriworld-historial",version:1,cuenta:id,datos},null,2)],{type:"application/json"});
+      const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="yuriworld-historial-"+hoy()+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);estado.textContent="Historial exportado. El archivo contiene datos privados sin cifrar.";
+    };
+    importar.onclick=()=>archivo.click();
+    archivo.onchange=async()=>{
+      const file=archivo.files[0];archivo.value="";if(!file)return;
+      try{
+        if(file.size>10*1024*1024)throw Error("Archivo demasiado grande.");
+        const x=JSON.parse(await file.text());
+        if(x?.formato!=="yuriworld-historial"||x.version!==1||x.cuenta!==id||!x.datos||typeof x.datos!=="object"||Array.isArray(x.datos))throw Error("Formato o cuenta inválidos.");
+        const nuevo=Object.assign(Object.create(null),structuredClone(personales));let agregados=0;
+        for(const [k,s] of Object.entries(x.datos)){
+          if(!/^[a-zA-Z0-9_-]{1,128}$/.test(k)||!s||!tipos.every(t=>Array.isArray(s[t])&&s[t].length<=500&&s[t].every(h=>valido(t,h))))throw Error("Registro inválido.");
+          const r=Object.hasOwn(nuevo,k)?nuevo[k]:{nota:"",puntuacion:0};const seg=r.seguimiento||seguimientoVacio();
+          for(const t of tipos){const lista=seg[t]||[],conteo=new Map();for(const h of lista){const key=JSON.stringify(normalizar(t,h));conteo.set(key,(conteo.get(key)||0)+1);}for(const h of s[t]){const limpio=normalizar(t,h),key=JSON.stringify(limpio),n=conteo.get(key)||0;if(n){conteo.set(key,n-1);continue;}lista.push(limpio);agregados++;}if(lista.length>500)throw Error("Se supera el límite de 500 registros por tipo y obra.");seg[t]=lista;}
+          r.seguimiento=seg;nuevo[k]=r;
+        }
+        if(!agregados){estado.textContent="No hay registros nuevos.";return;}
+        if(!confirm("Recuperar "+agregados+" registros? Se perderán los cambios de formularios sin guardar.")){estado.textContent="Importación cancelada.";return;}
+        if(!guardarPersonal(nuevo)){estado.textContent="No se pudo recuperar el historial.";return;}
+        pintar();estado.textContent="Historial recuperado: "+agregados+" registros.";
+      }catch(e){estado.textContent="Importación rechazada: "+e.message;}
+    };
+    panel.append(resumen,filtros,exportar,importar,archivo,estado,listaHistorial,mas);nav.before(panel);
   }
 
   if(esMia){
