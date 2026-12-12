@@ -370,7 +370,7 @@
     if (buscar.value.trim() && alcance.value === "detalle") consulta = consulta.ilike("detalle", "%" + buscar.value.trim().replace(/[\\%_]/g, m => "\\" + m) + "%");
     if (desde.value) consulta = consulta.gte("created_at", new Date(desde.value + "T00:00:00").toISOString());
     if (hasta.value) { const fin = new Date(hasta.value + "T00:00:00"); fin.setDate(fin.getDate()+1); consulta = consulta.lt("created_at", fin.toISOString()); }
-    let denuncias, error;
+    let denuncias, error, limiteAlcanzado = false;
     const termino = buscar.value.trim();
     if (termino && alcance.value !== "detalle") {
       // Buscar por lotes en las denuncias autorizadas, sin depender de nuevas relaciones SQL.
@@ -411,7 +411,7 @@
           if(campos.some(v=>v!=null&&contiene(v))) coincidencias.push(d);
         }
         if(coincidencias.length > (pagina+1)*tamano || lote.data.length<50) break;
-        if(offset>=9950){error=true;break;}
+        if(offset>=9950){limiteAlcanzado=true;break;}
       }
       denuncias=coincidencias.slice(pagina*tamano,(pagina+1)*tamano+1);
     } else {
@@ -426,9 +426,10 @@
 
     anterior.disabled = pagina === 0;
     siguiente.disabled = denuncias.length <= tamano;
+    if (limiteAlcanzado) indicador.textContent += " — Búsqueda parcial: límite de 10.000 denuncias. Acotá los filtros.";
     denuncias.splice(tamano);
     if (denuncias.length === 0) {
-      lista.textContent = "No hay denuncias en esta lista.";
+      lista.textContent = limiteAlcanzado ? "No hay coincidencias en las primeras 10.000 denuncias examinadas." : "No hay denuncias en esta lista.";
       return;
     }
 
