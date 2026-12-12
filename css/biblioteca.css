@@ -105,3 +105,18 @@
 :root[data-theme="dark"] .bib-etiqueta.completada { color: #5fd37a; }
 :root[data-theme="dark"] .bib-etiqueta.abandonada { color: #a5a5b8; }
                                                 
+
+.bib-controles { flex-wrap: wrap; }
+.bib-controles input, .bib-controles select {
+  min-width: 0; max-width: 100%; padding: 10px; border: 1px solid var(--borde-medio);
+  border-radius: 10px; background: var(--superficie); color: var(--violeta-texto); font: inherit;
+}
+.bib-controles input { flex: 1 1 100%; }
+.bib-controles select { flex: 1 1 120px; }
+.bib-lista.bib-cuadricula {
+  display: grid; grid-template-columns: repeat(auto-fit,minmax(135px,1fr)); gap: 12px; padding: 12px;
+}
+.bib-cuadricula .ex-obra { display: flex; flex-direction: column; align-items: stretch; min-width: 0; padding: 8px; border: 1px solid var(--borde-medio); border-radius: 12px; }
+.bib-cuadricula .ex-portada { width: 100%; height: auto; aspect-ratio: 2/3; object-fit: cover; }
+.bib-cuadricula .ex-info { min-width: 0; overflow-wrap: anywhere; }
+.bib-cuadricula .ex-vacio { grid-column: 1/-1; }
