@@ -25,6 +25,9 @@
   };
 
   let estadoActual = "pendiente";
+  let pagina = 0;
+  const tamano = 50;
+  let ascendente = false;
 
   const { data: datosSesion, error: errorSesion } = await supabaseClient.auth.getSession();
   if (errorSesion) { estado.textContent = "No se pudo comprobar la sesión. Recargá la página."; return; }
@@ -72,6 +75,22 @@
       document.getElementById("admin-denuncias").hidden = seccion !== "denuncias";
     });
   });
+
+  const controles = document.createElement("div");
+  controles.className = "admin-secciones";
+  const orden = document.createElement("select");
+  orden.setAttribute("aria-label", "Orden de denuncias");
+  for (const [valor, texto] of [["recientes","Más recientes"],["antiguas","Más antiguas"]]) {
+    const opcion = document.createElement("option");
+    opcion.value = valor; opcion.textContent = texto; orden.appendChild(opcion);
+  }
+  const anterior = crearBoton("Anterior", "", () => { if (pagina > 0) { pagina--; cargarDenuncias(); } });
+  const siguiente = crearBoton("Siguiente", "", () => { pagina++; cargarDenuncias(); });
+  const indicador = crearParrafo("", "Página 1");
+  indicador.setAttribute("role", "status");
+  controles.append(orden, anterior, siguiente, indicador);
+  lista.before(controles);
+  orden.addEventListener("change", () => { ascendente = orden.value === "antiguas"; pagina = 0; cargarDenuncias(); });
 
   function crearParrafo(clase, texto) {
     const parrafo = document.createElement("p");
@@ -313,14 +332,17 @@
   async function cargarDenuncias() {
     if (!autorizado) return;
     const turno = ++solicitud;
+    anterior.disabled = siguiente.disabled = true;
+    indicador.textContent = "Página " + (pagina + 1);
     lista.textContent = "Cargando denuncias...";
 
     const { data: denuncias, error } = await supabaseClient
       .from("denuncias")
       .select("id, tipo, objeto_id, motivo, detalle, estado, created_at, denunciante_id")
       .eq("estado", estadoActual)
-      .order("created_at", { ascending: false })
-      .limit(50);
+      .order("created_at", { ascending: ascendente })
+      .order("id", { ascending: ascendente })
+      .range(pagina * tamano, pagina * tamano + tamano);
 
     if (turno !== solicitud || !autorizado) return;
     if (error) {
@@ -328,6 +350,9 @@
       return;
     }
 
+    anterior.disabled = pagina === 0;
+    siguiente.disabled = denuncias.length <= tamano;
+    denuncias.splice(tamano);
     if (denuncias.length === 0) {
       lista.textContent = "No hay denuncias en esta lista.";
       return;
@@ -421,6 +446,7 @@
   botonesPestana.forEach(function (boton) {
     boton.addEventListener("click", function () {
       estadoActual = boton.dataset.estado;
+      pagina = 0;
       botonesPestana.forEach(function (otro) {
         otro.classList.toggle("activa", otro === boton);
       });
