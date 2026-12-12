@@ -1049,6 +1049,12 @@ async function iniciar() {
   estado.hidden = true;
   contenido.hidden = false;
   mostrarDestacadosLocales(contenido, perfilId, sesion);
+  if(esPropio){
+    try{
+      const cs=JSON.parse(localStorage.getItem("yw_colecciones_v1:"+perfilId)||"[]").filter(c=>c?.destacada===true&&typeof c.nombre==="string").slice(0,20);
+      if(cs.length){const sec=document.createElement("section"),h=document.createElement("h2");h.textContent="Mis colecciones destacadas (privadas)";sec.append(h);for(const c of cs){const p=document.createElement("p");p.textContent=c.nombre;sec.append(p);}const a=document.createElement("a");a.href="biblioteca.html";a.textContent="Gestionar colecciones";sec.append(a);contenido.prepend(sec);}
+    }catch(e){}
+  }
 
   window.addEventListener("scroll", actualizarBarra, { passive: true });
   actualizarBarra();
