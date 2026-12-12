@@ -1,7 +1,10 @@
-const {chromium}=require('playwright');
+const playwright=require('playwright');
+const engine=process.env.YW_BROWSER||'chromium';
+assertEngine(engine);
+function assertEngine(name){if(!['chromium','firefox','webkit'].includes(name))throw Error('Unsupported browser: '+name);}
 const assert=require('node:assert/strict');
 (async()=>{
- const browser=await chromium.launch({headless:true});
+ const browser=await playwright[engine].launch({headless:true});
  try {
  const page=await browser.newPage();
  await page.route('**/*',route=>route.abort());
@@ -26,7 +29,7 @@ const assert=require('node:assert/strict');
  await page.waitForFunction(()=>document.querySelector('button').getAttribute('aria-pressed')==='false');
  assert.equal(await page.locator('.accion-num').textContent(),'2');
  await page.waitForFunction(()=>document.querySelector('#toast').hidden);
- console.log('Chromium social UI smoke test passed');
+ console.log('Browser social UI smoke test passed');
  await page.addScriptTag({path:'js/biblioteca-core.js'});
  const library=await page.evaluate(async()=>{
    const b=window.YW_BIBLIOTECA, calls=[];
@@ -36,7 +39,7 @@ const assert=require('node:assert/strict');
    return {saved,removed,count:b.filtrar([{estado:'leyendo'},{estado:'completada'}],'leyendo').length,states:b.estados.length,calls};
  });
  assert.deepEqual(library,{saved:'leyendo',removed:null,count:1,states:4,calls:['biblioteca','leyendo','user_id,recomendacion_id','biblioteca','recomendacion_id','r','user_id','u']});
- console.log('Chromium library core test passed');
+ console.log('Browser library core test passed');
  const bib=await browser.newPage();
  await bib.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<html></html>'}));
  await bib.goto('https://library.test/');
@@ -544,6 +547,14 @@ const assert=require('node:assert/strict');
  assert.equal(await bib.evaluate(()=>window.__goalNotices.length),1);
  await bib.evaluate(()=>window.dispatchEvent(new Event('focus')));
  assert.equal(await bib.evaluate(()=>window.__goalNotices.length),1);
+ await bib.evaluate(()=>{window.Notification=class {static permission='denied';static async requestPermission(){return 'denied';}constructor(){throw Error('Unexpected notification');}};});
+ await goals.getByRole('button',{name:'Activar notificaciones de objetivos'}).click();
+ await goals.getByText('Permiso no concedido.',{exact:true}).waitFor();
+ await bib.evaluate(()=>{delete window.Notification;});
+ if(await bib.evaluate(()=>!('Notification' in window))){
+ await goals.getByRole('button',{name:'Activar notificaciones de objetivos'}).click();
+ await goals.getByText('Notificaciones no disponibles.',{exact:true}).waitFor();
+ }
  const migrated=await bib.evaluate(()=>JSON.parse(localStorage.getItem('yw_bib_personal_v1:u')));
  assert.match(migrated['520'].seguimiento.sesiones[0].id,/^[0-9a-f-]{36}$/);
  legacyRaw['520'].seguimiento.sesiones[0].id=migrated['520'].seguimiento.sesiones[0].id;
@@ -643,7 +654,7 @@ const assert=require('node:assert/strict');
  await comments.getByRole('button',{name:'Responder',exact:true}).click();
  await comments.getByRole('button',{name:'Borrar',exact:true}).waitFor({state:'hidden'});
  assert.equal(await comments.evaluate(()=>calls.length),2);
- console.log('Chromium comment reactions and menu test passed');
+ console.log('Browser comment reactions and menu test passed');
  const visual=await browser.newPage();
  await visual.route('**/*',route=>route.abort());
  for(const width of [390,1280]){
@@ -658,6 +669,6 @@ const assert=require('node:assert/strict');
    }
   }
  }
- console.log('Chromium shared CSS checks passed for light/dark and mobile/desktop');
+ console.log('Browser shared CSS checks passed for light/dark and mobile/desktop');
  } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
