@@ -461,6 +461,33 @@ const assert=require('node:assert/strict');
  await historyPanel.getByRole('button',{name:/Eliminar actividad: Progreso: 2/}).click();
  assert.deepEqual(await bib.evaluate(()=>JSON.parse(localStorage.getItem('yw_bib_personal_v1:u'))),JSON.parse(historyAfterDeletion));
 
+ // Recover sessions and rereading cycles, then verify stable IDs across reload.
+ const extraHistory={formato:'yuriworld-historial',version:1,cuenta:'u',datos:{'520':{historial:[],sesiones:[{fecha:'2026-02-01',minutos:25,cantidad:3,unidad:'capitulos'}],ciclos:[{inicio:'2026-02-01',fin:'2026-02-10'}]}}};
+ bib.once('dialog',d=>d.accept());
+ await historyUpload(extraHistory);
+ await historyPanel.getByText('Historial recuperado: 2 registros.',{exact:true}).waitFor();
+ const recovered=await bib.evaluate(()=>JSON.parse(localStorage.getItem('yw_bib_personal_v1:u'))['520'].seguimiento);
+ for(const t of ['sesiones','ciclos']){assert.match(recovered[t][0].id,/^[0-9a-f-]{36}$/);assert.deepEqual(recovered[t].map(({id,...h})=>h),extraHistory.datos['520'][t]);}
+ await historyUpload(extraHistory);
+ await historyPanel.getByText('No hay registros nuevos.',{exact:true}).waitFor();
+ // A legacy record without an ID must be migrated without changing its content.
+ await bib.evaluate(()=>{const k='yw_bib_personal_v1:u',x=JSON.parse(localStorage.getItem(k));delete x['520'].seguimiento.sesiones[0].id;localStorage.setItem(k,JSON.stringify(x));});
+ const legacyRaw=await bib.evaluate(()=>JSON.parse(localStorage.getItem('yw_bib_personal_v1:u')));
+ const reloadHistory=async()=>{await bib.reload();await bib.setContent('<h1 id="bib-titulo"></h1><p id="bib-sub"></p><nav id="bib-estados"></nav><section id="bib-lista"></section><a id="bib-volver"></a>');await bib.evaluate(()=>{window.supabaseClient={auth:{async getSession(){return {data:{session:{user:{id:'u'}}}};}},from(){return {select(){return this;},eq(){return this;},order(){return this;},async maybeSingle(){return {data:{username:'test'}};},async range(){return {data:[{recomendacion_id:520,estado:'completada',recomendaciones:{id:520,titulo:'Última obra',autor:'Test',portada_url:'data:,'}}]};}};}};});await bib.addScriptTag({path:'js/biblioteca-core.js'});await bib.addScriptTag({path:'js/biblioteca.js'});await bib.getByText('Mi historial de actividad (privado)',{exact:true}).click();};
+ await reloadHistory();
+ const migrated=await bib.evaluate(()=>JSON.parse(localStorage.getItem('yw_bib_personal_v1:u')));
+ assert.match(migrated['520'].seguimiento.sesiones[0].id,/^[0-9a-f-]{36}$/);
+ legacyRaw['520'].seguimiento.sesiones[0].id=migrated['520'].seguimiento.sesiones[0].id;
+ assert.deepEqual(migrated,legacyRaw);
+ await reloadHistory();
+ assert.deepEqual(await bib.evaluate(()=>JSON.parse(localStorage.getItem('yw_bib_personal_v1:u'))),migrated);
+ await historyPanel.getByRole('button',{name:'Exportar historial cifrado',exact:true}).waitFor();
+ bib.once('dialog',d=>d.accept());
+ await historyPanel.getByRole('button',{name:/Eliminar actividad: Sesión:/}).click();
+ bib.once('dialog',d=>d.accept());
+ await historyPanel.getByRole('button',{name:/Eliminar actividad: Inicio de relectura/}).click();
+ assert.deepEqual(await bib.evaluate(()=>JSON.parse(localStorage.getItem('yw_bib_personal_v1:u'))),JSON.parse(historyAfterDeletion));
+
  const collectionRenderer=require('node:fs').readFileSync('js/perfil.js','utf8').split('function mostrarColeccionesLocales(')[1].split('async function iniciar()')[0];
  await bib.addScriptTag({content:'function mostrarColeccionesLocales('+collectionRenderer});
  assert.deepEqual(await bib.evaluate(()=>{const own=document.createElement('div'),other=document.createElement('div'),anon=document.createElement('div');mostrarColeccionesLocales(own,'u',{user:{id:'u'}});mostrarColeccionesLocales(other,'u',{user:{id:'other'}});mostrarColeccionesLocales(anon,'u',null);return [own.querySelector('p')?.textContent,other.children.length,anon.children.length];}),['Prueba de orden',0,0]);
@@ -512,6 +539,8 @@ const assert=require('node:assert/strict');
  assert.equal(await bib.locator('.bib-personal').count(),0);
  assert.equal(await bib.getByText('Mi historial de actividad (privado)',{exact:true}).count(),0);
  assert.equal(await bib.getByRole('button',{name:'Exportar copia JSON'}).count(),0);
+ for(const name of ['Exportar historial JSON','Exportar historial cifrado','Importar historial JSON'])assert.equal(await bib.getByRole('button',{name,exact:true}).count(),0);
+ assert.equal(await bib.getByLabel('Archivo de historial JSON',{exact:true}).count(),0);
  console.log('Library personal data and view controls passed');
  const comments=await browser.newPage();
  await comments.route('**/*',route=>route.fulfill({contentType:'text/html',body:'<div class="respuesta" data-id="r" data-nombre="Yuri"><div class="respuesta-acciones"><button class="respuesta-responder">Responder</button><button>Borrar</button></div></div>'}));
