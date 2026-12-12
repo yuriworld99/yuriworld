@@ -1,4 +1,4 @@
-const CACHE = "yuriworld-v1";
+const CACHE = "yuriworld-v2.0.0";
 const ICONO = self.registration.scope + "icon-192.png";
 
 self.addEventListener("install", function () {
@@ -13,7 +13,7 @@ self.addEventListener("activate", function (evento) {
         return Promise.all(
           nombres
             .filter(function (nombre) {
-              return nombre !== CACHE;
+              return nombre.startsWith("yuriworld-") && nombre !== CACHE;
             })
             .map(function (nombre) {
               return caches.delete(nombre);
@@ -41,17 +41,21 @@ self.addEventListener("fetch", function (evento) {
       .then(function (respuesta) {
         if (respuesta && respuesta.ok) {
           const copia = respuesta.clone();
-          caches.open(CACHE).then(function (cache) {
-            cache.put(pedido, copia);
-          });
+          return caches.open(CACHE).then(function (cache) {
+            return cache.put(pedido, copia);
+          }).catch(function () {
+            // Un fallo de almacenamiento no debe impedir la navegación.
+          }).then(function () { return respuesta; });
         }
         return respuesta;
       })
       .catch(function () {
-        return caches.match(pedido).then(function (guardada) {
+        return caches.open(CACHE).then(function (cache) {
+        return cache.match(pedido).then(function (guardada) {
           if (guardada) return guardada;
-          if (pedido.mode === "navigate") return caches.match("index.html");
+          if (pedido.mode === "navigate") return cache.match(new URL("index.html", self.registration.scope).href).then(function (inicio) { return inicio || Response.error(); });
           return Response.error();
+        });
         });
       })
   );
