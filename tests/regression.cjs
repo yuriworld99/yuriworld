@@ -128,3 +128,9 @@ testSocialInteractions().catch(error=>{console.error(error);process.exitCode=1;}
  }
  auditLegacyLibrary(root);
  console.log('No direct references to legacy root library script.');
+
+for (const file of walk(root)) {
+ if (!/\.(html|js|json|css|webmanifest)$/i.test(file) || file===path.join(root,'comentarios-reaccion.js')) continue;
+ if (/(?:^|[^\w/.-])(?:\.\/|\/)?comentarios-reaccion\.js\b/m.test(fs.readFileSync(file,'utf8'))) throw Error('Legacy comment script reference: '+file);
+}
+console.log('No direct references to legacy root comment script.');
