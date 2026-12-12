@@ -328,6 +328,25 @@ const assert=require('node:assert/strict');
  await bib.getByRole('button',{name:'Eliminar colección',exact:true}).click();
  assert.deepEqual(await bib.evaluate(()=>JSON.parse(localStorage.getItem('yw_colecciones_v1:u'))),[]);
  assert.equal(await bib.locator('.ex-obra').count(),1);
+ await bib.reload();
+ await bib.setContent('<h1 id="bib-titulo"></h1><p id="bib-sub"></p><nav id="bib-estados"></nav><section id="bib-lista"></section><a id="bib-volver"></a>');
+ await bib.evaluate(()=>{window.supabaseClient={auth:{async getSession(){return {data:{session:{user:{id:'u'}}}};}},from(){return {select(){return this;},eq(){return this;},order(){return this;},async maybeSingle(){return {data:{username:'test'}};},async range(){return {data:[1,2,3].map(id=>({recomendacion_id:id,estado:'completada',recomendaciones:{id,titulo:'Orden '+id,autor:'Test',portada_url:'data:,'}}))};}};}};});
+ await bib.addScriptTag({path:'js/biblioteca-core.js'});
+ await bib.addScriptTag({path:'js/biblioteca.js'});
+ await bib.getByLabel('Nombre de colección',{exact:true}).fill('Prueba de orden');
+ await bib.getByRole('button',{name:'Crear colección',exact:true}).click();
+ for(let i=1;i<=3;i++){
+   await bib.getByText('Prueba de orden ('+(i-1)+')',{exact:true}).click();
+   await bib.getByLabel('Obra para Prueba de orden').selectOption(String(i));
+   await bib.getByRole('button',{name:'Añadir obra',exact:true}).click();
+ }
+ await bib.getByText('Prueba de orden (3)',{exact:true}).click();
+ await bib.getByRole('button',{name:'Subir Orden 3',exact:true}).click();
+ await bib.getByText('Prueba de orden (3)',{exact:true}).click();
+ await bib.getByRole('button',{name:'Bajar Orden 1',exact:true}).click();
+ await bib.getByText('Prueba de orden (3)',{exact:true}).click();
+ assert.deepEqual(await bib.locator('details').filter({has:bib.getByText('Prueba de orden (3)',{exact:true})}).locator('a').allTextContents(),['Orden 3','Orden 1','Orden 2']);
+ assert.deepEqual(await bib.evaluate(()=>JSON.parse(localStorage.getItem('yw_colecciones_v1:u'))[0].obras),['3','1','2']);
  await bib.goto('https://library.test/?id=otro');
  await bib.setContent('<h1 id="bib-titulo"></h1><p id="bib-sub"></p><nav id="bib-estados"></nav><section id="bib-lista"></section><a id="bib-volver"></a>');
  await bib.evaluate(()=>{window.supabaseClient={auth:{async getSession(){return {data:{session:{user:{id:'u'}}}};}},from(){return {select(){return this;},eq(){return this;},order(){return this;},async maybeSingle(){return {data:{username:'otro'}};},async range(){return {data:[{recomendacion_id:520,estado:'completada',recomendaciones:{id:520,titulo:'Última obra',autor:'Ángela',portada_url:'data:,'}}]};}};}};});
