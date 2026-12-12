@@ -10,9 +10,13 @@
     "js/enlace-obra.js?v=1"
   ];
 
-  MODULOS.forEach(function (ruta) {
+  // Reutilizar el cargador común; mantener compatibilidad con páginas antiguas.
+  const cargar = typeof ywCargarScript === "function" ? ywCargarScript : function (ruta) {
     const script = document.createElement("script");
     script.src = ruta;
     document.head.appendChild(script);
+  };
+  MODULOS.forEach(function (ruta) {
+    cargar(ruta);
   });
 })();
