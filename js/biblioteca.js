@@ -18,6 +18,12 @@
   const seguimientoValido=s=>s===undefined||(s&&fechaValida(s.inicio)&&fechaValida(s.fin)&&(!s.inicio||!s.fin||s.inicio<=s.fin)&&fechaValida(s.recordatorio)&&entero(s.meta)&&entero(s.relecturas)&&(s.ciclos===undefined||(Array.isArray(s.ciclos)&&s.ciclos.length<=500&&s.ciclos.every(c=>c&&fechaValida(c.inicio)&&c.inicio&&fechaValida(c.fin)&&(!c.fin||c.fin>=c.inicio))))&&Array.isArray(s.historial)&&s.historial.length<=500&&s.historial.every(h=>h&&fechaValida(h.fecha)&&h.fecha&&h.progreso&&progresoValido(h.progreso))&&Array.isArray(s.sesiones)&&s.sesiones.length<=500&&s.sesiones.every(h=>h&&fechaValida(h.fecha)&&h.fecha&&entero(h.minutos)&&h.minutos>0&&entero(h.cantidad)&&Object.hasOwn(unidades,h.unidad))&&Array.isArray(s.adaptaciones)&&s.adaptaciones.length<=50&&s.adaptaciones.every(h=>h&&typeof h.nombre==="string"&&h.nombre.trim()&&h.nombre.length<=100&&h.progreso&&progresoValido(h.progreso)));
   const hoy=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");};
   const seguimientoVacio=()=>({inicio:"",fin:"",recordatorio:"",meta:0,relecturas:0,historial:[],sesiones:[],adaptaciones:[]});
+  const tiposHistorial=["historial","sesiones","ciclos"];
+  const uuidValido=v=>typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
+  function asignarIds(datos){for(const r of Object.values(datos))for(const t of tiposHistorial){const vistos=new Set();for(const h of r.seguimiento?.[t]||[]){if(!uuidValido(h.id)||vistos.has(h.id))h.id=crypto.randomUUID();vistos.add(h.id);}}}
+  const codificar=b=>Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,"0")).join("");
+  const decodificar=s=>{if(typeof s!=="string"||s.length%2||!/^[0-9a-f]+$/i.test(s))throw Error("Cifrado inválido.");return Uint8Array.from(s.match(/../g),v=>parseInt(v,16));};
+  async function claveHistorial(password,salt){const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveKey"]);return crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:600000,hash:"SHA-256"},base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);}
   let filas = [];
   let activa = "todas";
   let esMia = false;
@@ -87,9 +93,11 @@
     for(const [k,v] of Object.entries(guardado)) if(v && typeof v.nota==="string" && v.nota.length<=2000 && Number.isInteger(v.puntuacion) && v.puntuacion>=0 && v.puntuacion<=10 && estadoValido(v.estado) && progresoValido(v.progreso) && seguimientoValido(v.seguimiento) && favoritoValido(v.favorito) && organizacionValida(v.organizacion)) personales[k]=v;
   } catch(e) {}
   function guardarPersonal(nuevo){
-    try {localStorage.setItem(clavePersonal,JSON.stringify(nuevo));personales=nuevo;actualizarHistorial();return true;}
+    try {asignarIds(nuevo);localStorage.setItem(clavePersonal,JSON.stringify(nuevo));personales=nuevo;}
     catch(e){alert("No se pudieron guardar los datos locales.");return false;}
+    actualizarHistorial();return true;
   }
+  if(esMia){try{const copia=structuredClone(personales);asignarIds(copia);if(JSON.stringify(copia)!==JSON.stringify(personales)){localStorage.setItem(clavePersonal,JSON.stringify(copia));personales=copia;}}catch(e){console.warn("No se pudo migrar el historial local.");}}
   let pagina = memoria && Number.isInteger(memoria.pagina) ? Math.max(0,memoria.pagina) : 0;
   const tamano = 50;
   const paginas = document.createElement("nav");
@@ -171,18 +179,23 @@
     const tipos=["historial","sesiones","ciclos"];
     const normalizar=(t,h)=>t==="historial"?{fecha:h.fecha,progreso:{unidad:h.progreso.unidad,actual:h.progreso.actual,total:h.progreso.total}}:t==="sesiones"?{fecha:h.fecha,minutos:h.minutos,cantidad:h.cantidad,unidad:h.unidad}:{inicio:h.inicio,fin:h.fin};
     const valido=(t,h)=>h&&typeof h==="object"&&!Array.isArray(h)&&(t==="historial"?typeof h.progreso?.unidad==="string":t==="sesiones"?typeof h.unidad==="string":true)&&seguimientoValido({...seguimientoVacio(),[t]:[h]});
-    exportar.onclick=()=>{
+    const cifrar=document.createElement("button");cifrar.type="button";cifrar.textContent="Exportar historial cifrado";
+    const exportarDatos=async(cifrado)=>{try{
       const datos=Object.create(null);
       for(const [k,r] of Object.entries(personales)){if(!r.seguimiento)continue;const s=Object.fromEntries(tipos.map(t=>[t,(r.seguimiento[t]||[]).map(h=>normalizar(t,h))]));if(tipos.some(t=>s[t].length))datos[k]=s;}
-      const blob=new Blob([JSON.stringify({formato:"yuriworld-historial",version:1,cuenta:id,datos},null,2)],{type:"application/json"});
-      const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="yuriworld-historial-"+hoy()+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);estado.textContent="Historial exportado. El archivo contiene datos privados sin cifrar.";
-    };
+      let copia={formato:"yuriworld-historial",version:1,cuenta:id,datos};
+      if(cifrado){const password=prompt("Contraseña de la copia (mínimo 12 caracteres).");if(password===null)return;if(password.length<12)throw Error("Contraseña demasiado corta.");if(prompt("Repetí la contraseña.")!==password)throw Error("Las contraseñas no coinciden.");const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));const key=await claveHistorial(password,salt);const bytes=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(JSON.stringify(copia)));copia={formato:"yuriworld-historial-cifrado",version:1,salt:codificar(salt),iv:codificar(iv),datos:codificar(bytes)};}
+      const blob=new Blob([JSON.stringify(copia,null,2)],{type:"application/json"});if(blob.size>10*1024*1024)throw Error("La copia supera 10 MB.");
+      const url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="yuriworld-historial-"+hoy()+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);estado.textContent=cifrado?"Historial cifrado exportado.":"Historial exportado. El archivo contiene datos privados sin cifrar.";
+    }catch(e){estado.textContent="Exportación rechazada: "+e.message;}};
+    exportar.onclick=()=>exportarDatos(false);cifrar.onclick=()=>exportarDatos(true);
     importar.onclick=()=>archivo.click();
     archivo.onchange=async()=>{
       const file=archivo.files[0];archivo.value="";if(!file)return;
       try{
         if(file.size>10*1024*1024)throw Error("Archivo demasiado grande.");
-        const x=JSON.parse(await file.text());
+        let x=JSON.parse(await file.text());
+        if(x?.formato==="yuriworld-historial-cifrado"){if(x.version!==1||x.salt?.length!==32||x.iv?.length!==24)throw Error("Cifrado inválido.");const password=prompt("Contraseña de la copia cifrada.");if(password===null){estado.textContent="Importación cancelada.";return;}const key=await claveHistorial(password,decodificar(x.salt));try{x=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:decodificar(x.iv)},key,decodificar(x.datos))));}catch(e){throw Error("Contraseña incorrecta o archivo alterado.");}}
         if(x?.formato!=="yuriworld-historial"||x.version!==1||x.cuenta!==id||!x.datos||typeof x.datos!=="object"||Array.isArray(x.datos))throw Error("Formato o cuenta inválidos.");
         const nuevo=Object.assign(Object.create(null),structuredClone(personales));let agregados=0;
         for(const [k,s] of Object.entries(x.datos)){
@@ -197,7 +210,7 @@
         pintar();estado.textContent="Historial recuperado: "+agregados+" registros.";
       }catch(e){estado.textContent="Importación rechazada: "+e.message;}
     };
-    panel.append(resumen,filtros,exportar,importar,archivo,estado,listaHistorial,mas);nav.before(panel);
+    panel.append(resumen,filtros,exportar,cifrar,importar,archivo,estado,listaHistorial,mas);nav.before(panel);
   }
 
   if(esMia){
@@ -489,7 +502,7 @@
       Object.assign(siguiente,{inicio:inicio.value,fin:fin.value,meta:meta.valueAsNumber,recordatorio:recordatorio.value,relecturas:relecturas.valueAsNumber});
       const anterior=personales[String(rec.id)]?.progreso;
       if(JSON.stringify(anterior)!==JSON.stringify(progreso)&&(anterior||progreso.actual||progreso.total||progreso.unidad!=="capitulos")){
-        siguiente.historial.push({fecha:hoy(),progreso});siguiente.historial=siguiente.historial.slice(-500);
+        if(siguiente.historial.length>=500){alert("Historial lleno: exportá y eliminá registros antes de guardar otro progreso.");return;}siguiente.historial.push({fecha:hoy(),progreso,id:crypto.randomUUID()});
       }
       if(!seguimientoValido(siguiente)){alert("Revisá las fechas y cantidades del seguimiento.");return;}
       const organizacion={categoria:categoria.value.trim(),orden:prioridad.valueAsNumber,autorFavorito:autorFav.checked,artista:artista.value.trim()};
