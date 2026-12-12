@@ -184,18 +184,50 @@
     await Promise.all([cargarDenuncias(), actualizarConteos()]);
   }
 
-  async function cambiarEstado(denuncia, nuevoEstado) {
-    if (!autorizado) return;
-    const { error } = await supabaseClient
-      .from("denuncias")
-      .update({ estado: nuevoEstado })
-      .eq("id", denuncia.id);
-
-    if (error) {
-      alert("No se pudo actualizar la denuncia.");
-      return;
-    }
-    await recargar();
+  const claveResoluciones="yw_admin_resoluciones_v1:"+sesion.user.id;
+  const motivosResolucion={
+    revisada:["Infracción confirmada","Contenido corregido","Revisión completada"],
+    descartada:["Sin infracción","Denuncia duplicada","Información insuficiente"],
+    pendiente:["Nueva evidencia","Revisión adicional necesaria","Resolución anterior incorrecta"]
+  };
+  const resolviendo=new Set();
+  function leerResoluciones(){
+    const datos=JSON.parse(localStorage.getItem(claveResoluciones)||"[]");
+    if(!Array.isArray(datos)||datos.length>1000||datos.some(r=>!r||r.autor!==sesion.user.id||typeof r.denuncia!=="string"||!motivosResolucion[r.estado]||typeof r.motivo!=="string"||!r.motivo.trim()||r.motivo.length>1000||!Number.isFinite(Date.parse(r.fecha))))throw Error("Registro inválido");
+    return datos;
+  }
+  function solicitarResolucion(denuncia,nuevoEstado,tarjeta){
+    if(!autorizado||!tarjeta.isConnected||resolviendo.has(denuncia.id)||tarjeta.querySelector(".den-resolucion-form"))return;
+    const turno=solicitud;
+    const caja=document.createElement("div");caja.className="den-resolucion-form";
+    const selector=filtro("Motivo de resolución",Object.fromEntries(motivosResolucion[nuevoEstado].map(m=>[m,m])));
+    selector.options[0].textContent="Seleccioná un motivo";
+    const otro=document.createElement("option");otro.value="personalizado";otro.textContent="Personalizado";selector.append(otro);
+    const entrada=document.createElement("textarea");entrada.maxLength=1000;entrada.hidden=true;entrada.setAttribute("aria-label","Motivo personalizado");
+    selector.addEventListener("change",()=>{entrada.hidden=selector.value!=="personalizado";});
+    const aviso=crearParrafo("","");aviso.setAttribute("role","status");
+    const confirmar=crearBoton("Confirmar resolución","principal",async()=>{
+      if(!autorizado||turno!==solicitud||!caja.isConnected||resolviendo.has(denuncia.id))return;
+      const motivo=selector.value==="personalizado"?entrada.value.trim():selector.value;
+      if(!motivo||motivo.length>1000||(selector.value!=="personalizado"&&!motivosResolucion[nuevoEstado].includes(motivo))){aviso.textContent="Seleccioná o ingresá un motivo válido (hasta 1000 caracteres).";return;}
+      let registro;
+      try{registro=leerResoluciones();if(registro.length>=1000)throw Error("Límite");}catch{aviso.textContent="Registro local inaccesible o lleno. No se cambió el estado.";return;}
+      resolviendo.add(denuncia.id);confirmar.disabled=true;cancelar.disabled=true;
+      try{
+        const {error}=await supabaseClient.from("denuncias").update({estado:nuevoEstado}).eq("id",denuncia.id);
+        if(error){aviso.textContent="No se pudo actualizar la denuncia.";return;}
+        if(!autorizado){alert("Estado actualizado; motivo local no guardado por cambio de sesión.");return;}
+        try{const actual=leerResoluciones();if(actual.length>=1000)throw Error("Límite");localStorage.setItem(claveResoluciones,JSON.stringify([...actual,{denuncia:String(denuncia.id),anterior:denuncia.estado,estado:nuevoEstado,motivo,autor:sesion.user.id,fecha:new Date().toISOString()}]));}
+        catch{alert("El estado cambió, pero no se pudo guardar el motivo local.");}
+        await recargar();
+      }catch{aviso.textContent="No se pudo confirmar el resultado de la operación.";}
+      finally{resolviendo.delete(denuncia.id);confirmar.disabled=false;cancelar.disabled=false;}
+    });
+    const cancelar=crearBoton("Cancelar resolución","",()=>caja.remove());
+    caja.append(crearParrafo("","Cambiar estado a "+nuevoEstado+". El motivo se guarda solo en este navegador."),selector,entrada,confirmar,cancelar,aviso);tarjeta.append(caja);
+  }
+  function mostrarResolucion(denuncia,tarjeta){
+    try{const r=leerResoluciones().filter(x=>x.denuncia===String(denuncia.id)).pop();if(r)tarjeta.append(crearParrafo("den-resolucion","Última resolución local: "+r.estado+" — "+r.motivo+" · Autor: "+r.autor+" · "+new Date(r.fecha).toLocaleString("es")));}catch{tarjeta.append(crearParrafo("","Registro local de resoluciones no disponible."));}
   }
 
   async function borrarContenido(denuncia, objeto) {
@@ -395,24 +427,25 @@
     if (denuncia.estado === "pendiente") {
       botones.appendChild(
         crearBoton("Marcar como revisada", "principal", function () {
-          cambiarEstado(denuncia, "revisada");
+          solicitarResolucion(denuncia, "revisada", tarjeta);
         })
       );
       botones.appendChild(
         crearBoton("Descartar", "", function () {
-          cambiarEstado(denuncia, "descartada");
+          solicitarResolucion(denuncia, "descartada", tarjeta);
         })
       );
     } else {
       botones.appendChild(
         crearBoton("Volver a pendiente", "", function () {
-          cambiarEstado(denuncia, "pendiente");
+          solicitarResolucion(denuncia, "pendiente", tarjeta);
         })
       );
     }
 
     tarjeta.appendChild(botones);
     tarjeta.appendChild(crearNotas(denuncia));
+    mostrarResolucion(denuncia,tarjeta);
     return tarjeta;
   }
 
