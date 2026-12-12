@@ -69,7 +69,7 @@
     offset += data.length;
   }
   filas = Array.from(registros.values());
-  let pagina = 0;
+  let pagina = memoria && Number.isInteger(memoria.pagina) ? Math.max(0,memoria.pagina) : 0;
   const tamano = 50;
   const paginas = document.createElement("nav");
   paginas.className = "bib-estados";
@@ -78,7 +78,7 @@
 
   // Controls operate on the loaded rows, without additional backend requests.
   const controles = document.createElement("div");
-  controles.className = "bib-estados";
+  controles.className = "bib-estados bib-controles";
   const buscar = document.createElement("input");
   buscar.type = "search";
   buscar.placeholder = "Buscar título o autor/a";
@@ -88,7 +88,15 @@
   for (const [valor, texto] of [["reciente","Actividad reciente"],["az","Título A–Z"],["za","Título Z–A"],["autor","Autor/a"]]) {
     orden.add(new Option(texto, valor));
   }
-  controles.append(buscar, orden);
+  const vista = document.createElement("select");
+  vista.setAttribute("aria-label","Vista de biblioteca");
+  vista.add(new Option("Lista","lista"));
+  vista.add(new Option("Cuadrícula","cuadricula"));
+  if (memoria && memoria.vista === "cuadricula") vista.value = "cuadricula";
+  if (memoria && typeof memoria.busqueda === "string") buscar.value = memoria.busqueda;
+  if (memoria && Array.from(orden.options).some(o=>o.value===memoria.orden)) orden.value=memoria.orden;
+  vista.addEventListener("change",pintar);
+  controles.append(buscar, orden, vista);
   nav.before(controles);
   buscar.addEventListener("input", () => {pagina=0;pintar();});
   orden.addEventListener("change", () => {pagina=0;pintar();});
@@ -159,6 +167,7 @@
   }
 
   function pintar() {
+    lista.classList.toggle("bib-cuadricula",vista.value==="cuadricula");
     pintarPestanas();
 
     const visibles = buscarFilas(activa);
@@ -203,7 +212,7 @@
 
   if (window.YW_MEMORIA) {
     window.YW_MEMORIA.vigilar("biblioteca_" + id, function () {
-      return { activa: activa };
+      return { activa, pagina, vista:vista.value, busqueda:buscar.value, orden:orden.value };
     });
     if (memoria && memoria.y > 0) {
       window.YW_MEMORIA.restaurarPosicion(memoria.y);
