@@ -670,15 +670,16 @@ const assert=require('node:assert/strict');
     onAuthStateChange(fn){window.changeAdminSession=fn;}
    },from(table){
     adminCalls.push(table);
-    let state='',head=false,ascending=false,filters={},patch=null;
-    return {select(fields,opts){head=!!opts?.head;return this;},eq(k,v){if(k==='estado')state=v;else filters[k]=v;return this;},ilike(k,v){filters.search=v.slice(1,-1);return this;},gte(k,v){filters.from=v;return this;},lt(k,v){filters.to=v;return this;},order(k,o){ascending=o.ascending;return this;},update(value){patch=value;return this;},
+    let state='',head=false,ascending=false,filters={},patch=null,orders=[],catalogSearch=null;
+    function catalogRows(){const total=mode==='catalogEmpty'?0:mode==='catalogPages'||mode==='catalogFilters'?103:12;let rows=Array.from({length:total},(_,i)=>({id:String(i),titulo:'Obra '+i,autor:i===0?'<img src=x onerror=alert(1)>':mode==='catalogFilters'&&i>=60?'Autora especial':'Autora',generos:mode==='catalogFilters'&&i>=60?['Drama']:['Romance','Drama'],portada_url:i===0?'javascript:alert(1)':i===1?'https://covers.test/cover.png':null,sinopsis:'Sinopsis '+i,seccion:mode==='catalogFilters'&&i>=60?'manga':'lecturas',es_18:mode==='catalogFilters'&&i>=60?true:false,created_at:mode==='catalogFilters'?new Date(Date.UTC(2025,0,i+1)).toISOString():'2026-01-01'}));if(catalogSearch)rows=rows.filter(r=>r[catalogSearch[0]].toLowerCase().includes(catalogSearch[1].toLowerCase()));for(const k of ['id','seccion','es_18'])if(Object.hasOwn(filters,k))rows=rows.filter(r=>r[k]===filters[k]);if(filters.generos)rows=rows.filter(r=>filters.generos.every(g=>r.generos.includes(g)));if(orders[0]&&orders[0][0]!=='id'){const [k,asc]=orders[0];rows.sort((a,b)=>a[k].localeCompare(b[k])*(asc?1:-1));}return rows;}
+
+    return {select(fields,opts){head=!!opts?.head;return this;},eq(k,v){if(k==='estado')state=v;else filters[k]=v;return this;},ilike(k,v){if(table==='recomendaciones')catalogSearch=[k,v.slice(1,-1).replace(/\\([\\%_])/g,'$1')];else filters.search=v.slice(1,-1);return this;},contains(k,v){filters[k]=v;return this;},is(k,v){filters[k]=v;return this;},gte(k,v){filters.from=v;return this;},lt(k,v){filters.to=v;return this;},order(k,o){ascending=o.ascending;orders.push([k,o.ascending]);return this;},update(value){patch=value;return this;},
      async maybeSingle(){return {data:mode==='user'?null:{user_id:'u'},error:mode==='permissionError'?{}:null};},
      async range(start,end){
       if(table==='recomendaciones'){
        if(mode==='catalogListError')return {error:{},data:null};
        if(mode==='catalogPageRace')await new Promise(r=>window.releaseCatalogPage=r);
-       const total=mode==='catalogPages'?103:12;
-       return {data:Array.from({length:total},(_,i)=>({id:String(i),titulo:'Obra '+i,autor:i===0?'<img src=x onerror=alert(1)>':'Autora',generos:['Romance','Drama'],portada_url:i===0?'javascript:alert(1)':i===1?'https://covers.test/cover.png':null,sinopsis:'Sinopsis '+i,seccion:'lecturas',es_18:false,created_at:'2026-01-01'})).slice(start,end+1)};
+       return {data:catalogRows().slice(start,end+1)};
       }
       if(mode==='groupPages')return {data:Array.from({length:103},(_,i)=>({id:String(i),tipo:'perfil',objeto_id:i===0||i===102?'shared':String(i),motivo:i===102?'acoso':'otro',denunciante_id:String(i),detalle:'Grupo pagina '+i,estado:state,created_at:'2026-01-01'})).slice(start,end+1)};
       if(mode==='groups')return {data:[{tipo:'perfil',objeto_id:'same',motivo:'otro',denunciante_id:'a'},{tipo:'perfil',objeto_id:'same',motivo:'otro',denunciante_id:'b'},{tipo:'perfil',objeto_id:'same',motivo:'otro',denunciante_id:'c'},{tipo:'perfil',objeto_id:'same',motivo:'otro',denunciante_id:'c'},{tipo:'comentario',objeto_id:'same',motivo:'acoso',denunciante_id:'a'},{tipo:'perfil',objeto_id:'other',motivo:'spam',denunciante_id:'a'}].map((r,i)=>({...r,id:String(i),detalle:'Grupo '+i,estado:state,created_at:'2026-01-01'})).slice(start,end+1)};
@@ -711,7 +712,7 @@ const assert=require('node:assert/strict');
      then(resolve){
       if(patch){window.resolutionUpdates.push(patch);const done=()=>resolve({error:window.resolutionError?{message:'simulated'}:null});if(window.resolutionPause){window.releaseResolution=done;return;}done();return;}
       if(table==='recomendaciones'&&head){
-       const done=()=>resolve({count:mode==='catalogEmpty'?0:mode==='catalogPages'?103:12,error:mode==='catalogError'?{}:null});
+       const done=()=>resolve({count:catalogRows().length,error:mode==='catalogError'?{}:null});
        if(mode==='catalogRace'){window.releaseCatalog=done;return;}done();return;
       }
       if(mode==='countRace'&&head&&state==='pendiente'){
@@ -817,6 +818,31 @@ const assert=require('node:assert/strict');
  await admin.getByRole('button',{name:'Página anterior del catálogo'}).click();
  await admin.locator('#catalogo-pagina').filter({hasText:'Página 2 de 3'}).waitFor();
  assert.equal(await admin.locator('.catalogo-obra').count(),50);
+ await abrirAdmin('catalogFilters');
+ await admin.locator('#contenido-admin').waitFor();
+ await admin.getByRole('button',{name:'Catálogo',exact:true}).click();
+ await admin.locator('#catalogo-pagina').filter({hasText:'Página 1 de 3'}).waitFor();
+ const applyCatalog=()=>admin.getByRole('button',{name:'Aplicar filtros del catálogo'}).click();
+ const clearCatalog=()=>admin.getByRole('button',{name:'Limpiar filtros del catálogo'}).click();
+ const catalogCount=async n=>{await admin.locator('#admin-catalogo [role=status]').filter({hasText:n+' obras registradas.'}).waitFor();};
+ await admin.getByLabel('Buscar obras',{exact:true}).fill('Obra 102');await applyCatalog();await catalogCount(1);
+ assert.equal(await admin.locator('.catalogo-obra h3').textContent(),'Obra 102');
+ await admin.getByLabel('Buscar obras por').selectOption('id');await admin.getByLabel('Buscar obras',{exact:true}).fill('75');await applyCatalog();await catalogCount(1);
+ assert.equal(await admin.locator('.catalogo-obra h3').textContent(),'Obra 75');
+ await admin.getByLabel('Buscar obras por').selectOption('autor');await admin.getByLabel('Buscar obras',{exact:true}).fill('especial');
+ await admin.getByLabel('Sección exacta').fill('manga');await admin.getByLabel('Género exacto').fill('Drama');await admin.getByLabel('Clasificación por edad').selectOption('true');await applyCatalog();await catalogCount(43);
+ assert.equal(await admin.locator('.catalogo-obra').count(),43);
+ await admin.getByLabel('Clasificación por edad').selectOption('false');await applyCatalog();
+ await admin.locator('#admin-catalogo [role=status]').filter({hasText:'No hay obras que coincidan'}).waitFor();
+ await clearCatalog();await catalogCount(103);
+ for(const [order,first] of [['az','Obra 0'],['za','Obra 99'],['recientes','Obra 102'],['antiguas','Obra 0']]){
+  await admin.getByLabel('Orden del catálogo').selectOption(order);await applyCatalog();await catalogCount(103);
+  assert.equal(await admin.locator('.catalogo-obra h3').first().textContent(),first);
+ }
+ await admin.getByRole('button',{name:'Página siguiente del catálogo'}).click();
+ await admin.locator('#catalogo-pagina').filter({hasText:'Página 2 de 3'}).waitFor();
+ await admin.getByLabel('Buscar obras',{exact:true}).fill('Obra 102');await applyCatalog();await catalogCount(1);
+ assert.equal(await admin.locator('#catalogo-pagina').textContent(),'Página 1 de 1');
  await abrirAdmin('catalogListError');
  await admin.locator('#contenido-admin').waitFor();
  await admin.getByRole('button',{name:'Catálogo',exact:true}).click();
