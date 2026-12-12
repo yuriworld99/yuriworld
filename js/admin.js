@@ -112,7 +112,10 @@
   });
   buscar.addEventListener("keydown", e => { if (e.key === "Enter") aplicar(); });
   controles.style.flexWrap = "wrap";
-  controles.append(buscar, alcance, zona, tipoFiltro, motivoFiltro, desde, hasta, aplicarBoton, limpiar, orden, anterior, siguiente, indicador);
+  const agrupar = document.createElement("input"); agrupar.type = "checkbox";
+  const etiquetaGrupo = document.createElement("label"); etiquetaGrupo.append(agrupar, " Agrupar página por contenido");
+  agrupar.addEventListener("change", aplicar);
+  controles.append(etiquetaGrupo, buscar, alcance, zona, tipoFiltro, motivoFiltro, desde, hasta, aplicarBoton, limpiar, orden, anterior, siguiente, indicador);
   lista.before(controles);
   orden.addEventListener("change", () => { ascendente = orden.value === "antiguas"; pagina = 0; cargarDenuncias(); });
 
@@ -517,10 +520,31 @@
     }
 
     const fragmento = document.createDocumentFragment();
-    denuncias.forEach(function (denuncia) {
-      const objeto = objetos[denuncia.tipo] ? objetos[denuncia.tipo][denuncia.objeto_id] : null;
-      fragmento.appendChild(crearDenuncia(denuncia, objeto, nombres));
-    });
+    const grupos = new Map();
+    for (const d of denuncias) {
+      const clave = JSON.stringify([d.tipo,d.objeto_id]);
+      if (!grupos.has(clave)) grupos.set(clave,[]);
+      grupos.get(clave).push(d);
+    }
+    function tarjeta(d) {
+      const objeto = objetos[d.tipo]?.[d.objeto_id];
+      return crearDenuncia(d,objeto,nombres);
+    }
+    if (!agrupar.checked) denuncias.forEach(d=>fragmento.appendChild(tarjeta(d)));
+    else {
+      const prioridad = ds => ds.some(d=>d.motivo==="acoso"||d.motivo==="contenido_inapropiado") ? 2 : new Set(ds.map(d=>d.denunciante_id).filter(Boolean)).size>=3 ? 1 : 0;
+      const ordenados = [...grupos.values()].sort((a,b)=>prioridad(b)-prioridad(a));
+      for (const ds of ordenados) {
+        const grupo = document.createElement("details");
+        grupo.className="den-grupo";
+        const resumen = document.createElement("summary");
+        const cantidad = new Set(ds.map(d=>d.denunciante_id).filter(Boolean)).size;
+        resumen.textContent=(TIPOS[ds[0].tipo]||ds[0].tipo)+" — "+ds.length+" denuncias en esta página · "+cantidad+" denunciantes distintos · Prioridad orientativa: "+["Normal","Media","Alta"][prioridad(ds)];
+        grupo.append(resumen);
+        ds.forEach(d=>grupo.append(tarjeta(d)));
+        fragmento.append(grupo);
+      }
+    }
     if (turno === solicitud && autorizado) lista.replaceChildren(fragmento);
   }
 
