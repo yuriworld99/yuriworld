@@ -13,7 +13,7 @@
   const progresoValido=p=>p===undefined || (p && Object.hasOwn(unidades,p.unidad) && Number.isSafeInteger(p.actual) && p.actual>=0 && Number.isSafeInteger(p.total) && p.total>=0 && (!p.total||p.actual<=p.total));
   const fechaValida=s=>typeof s==="string" && (s==="" || (/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,10)===s));
   const entero=n=>Number.isSafeInteger(n)&&n>=0;
-  const seguimientoValido=s=>s===undefined||(s&&fechaValida(s.inicio)&&fechaValida(s.fin)&&(!s.inicio||!s.fin||s.inicio<=s.fin)&&fechaValida(s.recordatorio)&&entero(s.meta)&&entero(s.relecturas)&&Array.isArray(s.historial)&&s.historial.length<=500&&s.historial.every(h=>h&&fechaValida(h.fecha)&&h.fecha&&h.progreso&&progresoValido(h.progreso))&&Array.isArray(s.sesiones)&&s.sesiones.length<=500&&s.sesiones.every(h=>h&&fechaValida(h.fecha)&&h.fecha&&entero(h.minutos)&&h.minutos>0&&entero(h.cantidad)&&Object.hasOwn(unidades,h.unidad))&&Array.isArray(s.adaptaciones)&&s.adaptaciones.length<=50&&s.adaptaciones.every(h=>h&&typeof h.nombre==="string"&&h.nombre.trim()&&h.nombre.length<=100&&h.progreso&&progresoValido(h.progreso)));
+  const seguimientoValido=s=>s===undefined||(s&&fechaValida(s.inicio)&&fechaValida(s.fin)&&(!s.inicio||!s.fin||s.inicio<=s.fin)&&fechaValida(s.recordatorio)&&entero(s.meta)&&entero(s.relecturas)&&(s.ciclos===undefined||(Array.isArray(s.ciclos)&&s.ciclos.length<=500&&s.ciclos.every(c=>c&&fechaValida(c.inicio)&&c.inicio&&fechaValida(c.fin)&&(!c.fin||c.fin>=c.inicio))))&&Array.isArray(s.historial)&&s.historial.length<=500&&s.historial.every(h=>h&&fechaValida(h.fecha)&&h.fecha&&h.progreso&&progresoValido(h.progreso))&&Array.isArray(s.sesiones)&&s.sesiones.length<=500&&s.sesiones.every(h=>h&&fechaValida(h.fecha)&&h.fecha&&entero(h.minutos)&&h.minutos>0&&entero(h.cantidad)&&Object.hasOwn(unidades,h.unidad))&&Array.isArray(s.adaptaciones)&&s.adaptaciones.length<=50&&s.adaptaciones.every(h=>h&&typeof h.nombre==="string"&&h.nombre.trim()&&h.nombre.length<=100&&h.progreso&&progresoValido(h.progreso)));
   const hoy=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");};
   const seguimientoVacio=()=>({inicio:"",fin:"",recordatorio:"",meta:0,relecturas:0,historial:[],sesiones:[],adaptaciones:[]});
   let filas = [];
@@ -263,14 +263,38 @@
     seguimiento.append(unidadAdaptacion);
     const avanceAdaptacion=campo("Progreso de adaptación","number",0), totalAdaptacion=campo("Total de adaptación","number",0);
     const registro=document.createElement("div");registro.setAttribute("aria-label","Historial de seguimiento de "+rec.titulo);
+    const cicloInicio=campo("Inicio de relectura","date",hoy()), cicloFin=campo("Fin de relectura","date","");
     function mostrarRegistro(){
       registro.replaceChildren();
-      const linea=t=>{const el=document.createElement("div");el.textContent=t;registro.append(el);};
+      const linea=(t,coleccion,i,editar)=>{const el=document.createElement("div");el.textContent=t;registro.append(el);
+        if(!coleccion)return;
+        for(const [nombre,accion] of [["Editar",editar],["Eliminar",()=>{if(confirm("¿Eliminar este registro?")){coleccion.splice(i,1);mostrarRegistro();}}]]){
+          if(!accion)continue;
+          const b=document.createElement("button");b.type="button";b.className="bib-btn";b.textContent=nombre;b.setAttribute("aria-label",nombre+" "+t);b.addEventListener("click",accion);el.append(b);
+        }
+      };
+      const pedir=(label,valor)=>prompt(label,String(valor));
+      function editarProgreso(h){
+        const fecha=pedir("Fecha (AAAA-MM-DD)",h.fecha);if(fecha===null)return;
+        const a=pedir("Progreso actual",h.progreso.actual);if(a===null||!a.trim())return;
+        const t=pedir("Total (0 desconocido)",h.progreso.total);if(t===null||!t.trim())return;
+        const p={...h.progreso,actual:Number(a),total:Number(t)};
+        if(!fecha||!fechaValida(fecha)||!progresoValido(p)){alert("Registro inválido.");return;}
+        h.fecha=fecha;h.progreso=p;mostrarRegistro();
+      }
+      function editarSesion(h){
+        const fecha=pedir("Fecha (AAAA-MM-DD)",h.fecha);if(fecha===null)return;
+        const m=pedir("Minutos",h.minutos);if(m===null||!m.trim())return;
+        const n=pedir("Unidades",h.cantidad);if(n===null||!n.trim())return;
+        if(!fecha||!fechaValida(fecha)||!entero(Number(m))||Number(m)===0||!entero(Number(n))){alert("Sesión inválida.");return;}
+        Object.assign(h,{fecha,minutos:Number(m),cantidad:Number(n)});mostrarRegistro();
+      }
       linea("Objetivo: "+(avanzado.meta?actual.value+"/"+avanzado.meta:"Sin objetivo"));
       if(avanzado.recordatorio&&avanzado.recordatorio<=hoy())linea("Recordatorio pendiente: "+avanzado.recordatorio);
-      for(const h of avanzado.historial.slice().reverse())linea(h.fecha+" · "+unidades[h.progreso.unidad]+": "+h.progreso.actual+"/"+(h.progreso.total||"?"));
-      for(const h of avanzado.sesiones.slice().reverse())linea(h.fecha+" · "+h.minutos+" min · "+h.cantidad+" "+unidades[h.unidad]);
-      for(const h of avanzado.adaptaciones)linea(h.nombre+" · "+unidades[h.progreso.unidad]+": "+h.progreso.actual+"/"+(h.progreso.total||"?"));
+      avanzado.historial.forEach((h,i)=>linea(h.fecha+" · "+unidades[h.progreso.unidad]+": "+h.progreso.actual+"/"+(h.progreso.total||"?"),avanzado.historial,i,()=>editarProgreso(h)));
+      avanzado.sesiones.forEach((h,i)=>linea(h.fecha+" · "+h.minutos+" min · "+h.cantidad+" "+unidades[h.unidad],avanzado.sesiones,i,()=>editarSesion(h)));
+      avanzado.adaptaciones.forEach((h,i)=>linea(h.nombre+" · "+unidades[h.progreso.unidad]+": "+h.progreso.actual+"/"+(h.progreso.total||"?"),avanzado.adaptaciones,i));
+      (avanzado.ciclos||[]).forEach((h,i)=>linea("Relectura "+(i+1)+": "+h.inicio+" — "+(h.fin||"En curso"),avanzado.ciclos,i,()=>{const fin=prompt("Fin de relectura (vacío si sigue en curso)",h.fin);if(fin===null)return;if(!fechaValida(fin)||(fin&&fin<h.inicio)){alert("Fecha inválida.");return;}h.fin=fin;mostrarRegistro();}));
     }
     function botonAvanzado(texto,accion){const b=document.createElement("button");b.type="button";b.className="bib-btn";b.textContent=texto;b.addEventListener("click",accion);seguimiento.append(b);}
     botonAvanzado("Añadir sesión",()=>{
@@ -283,6 +307,11 @@
       if(!nombre||nombre.length>100||!progresoValido(progreso)||(i<0&&avanzado.adaptaciones.length>=50)){alert("Adaptación inválida o límite alcanzado.");return;}
       if(i<0)avanzado.adaptaciones.push({nombre,progreso});else avanzado.adaptaciones[i]={nombre,progreso};
       mostrarRegistro();
+    });
+    botonAvanzado("Añadir relectura",()=>{
+      const ciclo={inicio:cicloInicio.value,fin:cicloFin.value};
+      if(!ciclo.inicio||!fechaValida(ciclo.inicio)||!fechaValida(ciclo.fin)||(ciclo.fin&&ciclo.fin<ciclo.inicio)||(avanzado.ciclos||[]).length>=500){alert("Relectura inválida o límite alcanzado.");return;}
+      (avanzado.ciclos||(avanzado.ciclos=[])).push(ciclo);mostrarRegistro();
     });
     seguimiento.append(registro);mostrarRegistro();
     const guardar=document.createElement("button");
