@@ -67,8 +67,33 @@
     return fila.recomendaciones;
   });
 
+  // Controls operate on the loaded rows, without additional backend requests.
+  const controles = document.createElement("div");
+  controles.className = "bib-estados";
+  const buscar = document.createElement("input");
+  buscar.type = "search";
+  buscar.placeholder = "Buscar título o autor/a";
+  buscar.setAttribute("aria-label", buscar.placeholder);
+  const orden = document.createElement("select");
+  orden.setAttribute("aria-label", "Orden de obras");
+  for (const [valor, texto] of [["reciente","Actividad reciente"],["az","Título A–Z"],["za","Título Z–A"],["autor","Autor/a"]]) {
+    orden.add(new Option(texto, valor));
+  }
+  controles.append(buscar, orden);
+  nav.before(controles);
+  buscar.addEventListener("input", pintar);
+  orden.addEventListener("change", pintar);
+  const normalizar = valor => String(valor || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  function buscarFilas(estado) {
+    const palabras = normalizar(buscar.value).trim().split(/\s+/);
+    return filtrar(filas, estado).filter(fila => {
+      const rec = fila.recomendaciones;
+      const texto = normalizar(rec.titulo + " " + (rec.autor || ""));
+      return palabras.every(palabra => texto.includes(palabra));
+    });
+  }
   function contar(estado) {
-    return filtrar(filas, estado).length;
+    return buscarFilas(estado).length;
   }
 
   function crearFila(fila) {
@@ -126,9 +151,14 @@
   function pintar() {
     pintarPestanas();
 
-    const visibles = filtrar(filas, activa);
+    const visibles = buscarFilas(activa);
+    if (orden.value !== "reciente") {
+      const campo = orden.value === "autor" ? "autor" : "titulo";
+      const sentido = orden.value === "za" ? -1 : 1;
+      visibles.sort((a,b) => sentido * String(a.recomendaciones[campo] || "").localeCompare(String(b.recomendaciones[campo] || ""), "es", {sensitivity:"base"}));
+    }
 
-    sub.textContent = filas.length + (filas.length === 1 ? " obra guardada" : " obras guardadas");
+    sub.textContent = filas.length + (filas.length === 1 ? " obra guardada" : " obras guardadas") + " · " + visibles.length + " visibles" + (data && data.length === 500 ? " (límite de carga: 500)" : "");
 
     if (visibles.length === 0) {
       lista.replaceChildren(
