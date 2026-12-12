@@ -411,7 +411,13 @@
           if(campos.some(v=>v!=null&&contiene(v))) coincidencias.push(d);
         }
         if(coincidencias.length > (pagina+1)*tamano || lote.data.length<50) break;
-        if(offset>=9950){limiteAlcanzado=true;break;}
+        if(offset>=9950){
+          const extra=await consulta.range(10000,10000);
+          if(turno!==solicitud||!autorizado)return;
+          if(extra.error||!Array.isArray(extra.data)){error=true;break;}
+          limiteAlcanzado=extra.data.length>0;
+          break;
+        }
       }
       denuncias=coincidencias.slice(pagina*tamano,(pagina+1)*tamano+1);
     } else {
