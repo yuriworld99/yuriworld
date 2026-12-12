@@ -69,6 +69,16 @@
     offset += data.length;
   }
   filas = Array.from(registros.values());
+  const clavePersonal = "yw_bib_personal_v1:"+id;
+  let personales = Object.create(null);
+  if(esMia) try {
+    const guardado=JSON.parse(localStorage.getItem(clavePersonal)||"{}");
+    for(const [k,v] of Object.entries(guardado)) if(v && typeof v.nota==="string" && v.nota.length<=2000 && Number.isInteger(v.puntuacion) && v.puntuacion>=0 && v.puntuacion<=10) personales[k]=v;
+  } catch(e) {}
+  function guardarPersonal(nuevo){
+    try {localStorage.setItem(clavePersonal,JSON.stringify(nuevo));personales=nuevo;return true;}
+    catch(e){alert("No se pudieron guardar los datos locales.");return false;}
+  }
   let pagina = memoria && Number.isInteger(memoria.pagina) ? Math.max(0,memoria.pagina) : 0;
   const tamano = 50;
   const paginas = document.createElement("nav");
@@ -147,7 +157,29 @@
 
     enlace.appendChild(portada);
     enlace.appendChild(info);
-    return enlace;
+    if(!esMia) return enlace;
+    const tarjeta=document.createElement("article");
+    tarjeta.className="bib-personal";
+    const detalle=document.createElement("details");
+    const resumen=document.createElement("summary");
+    const previo=personales[String(rec.id)]||{nota:"",puntuacion:0};
+    resumen.textContent="Datos personales (locales)"+(previo.puntuacion?" · "+previo.puntuacion+"/10":"");
+    const nota=document.createElement("textarea");
+    nota.maxLength=2000;nota.value=previo.nota;nota.setAttribute("aria-label","Nota de "+rec.titulo);
+    const puntuacion=document.createElement("select");
+    puntuacion.setAttribute("aria-label","Puntuación de "+rec.titulo);
+    for(let n=0;n<=10;n++) puntuacion.add(new Option(n?String(n)+"/10":"Sin puntuación",String(n)));
+    puntuacion.value=String(previo.puntuacion);
+    const guardar=document.createElement("button");
+    guardar.type="button";guardar.className="bib-btn";guardar.textContent="Guardar datos personales";
+    guardar.addEventListener("click",()=>{
+      const nuevo=Object.assign(Object.create(null),personales);
+      nuevo[String(rec.id)]={nota:nota.value,puntuacion:Number(puntuacion.value)};
+      if(guardarPersonal(nuevo)) resumen.textContent="Datos personales (locales)"+(Number(puntuacion.value)?" · "+puntuacion.value+"/10":"")+" · Guardado";
+    });
+    detalle.append(resumen,nota,puntuacion,guardar);
+    tarjeta.append(enlace,detalle);
+    return tarjeta;
   }
 
   function pintarPestanas() {
