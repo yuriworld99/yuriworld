@@ -123,6 +123,8 @@
   function actualizarCategorias(){const anterior=categoriaFiltro.value;categoriaFiltro.replaceChildren(new Option("Todas las categorías",""));for(const c of [...new Set(Object.values(personales).map(v=>v.organizacion?.categoria).filter(Boolean))].sort())categoriaFiltro.add(new Option(c,c));categoriaFiltro.value=[...categoriaFiltro.options].some(o=>o.value===anterior)?anterior:"";}
   actualizarCategorias();categoriaFiltro.addEventListener("change",()=>{pagina=0;pintar();});
   controles.append(buscar, orden, vista);if(esMia)controles.append(categoriaFiltro);
+  const preferenciasValidas=p=>p&&typeof p.mostrar==="boolean"&&Array.isArray(p.creadores)&&p.creadores.length<=500&&p.creadores.every(x=>x&&["autor","artista"].includes(x.tipo)&&typeof x.nombre==="string"&&x.nombre.trim()&&x.nombre.length<=100);
+  let leerPreferencias=()=>({mostrar:false,creadores:[]}), restaurarPreferencias=()=>{};
   nav.before(controles);
   if(esMia){
     const panel=document.createElement("section");panel.className="bib-controles";
@@ -139,6 +141,8 @@
     const listaCreadores=document.createElement("div");
     function render(){listaCreadores.replaceChildren();preferencias.creadores.forEach((x,i)=>{const fila=document.createElement("div");fila.textContent=(x.tipo==="autor"?"Autor/a: ":"Artista: ")+x.nombre+" ";const b=document.createElement("button");b.type="button";b.textContent="Eliminar";b.setAttribute("aria-label","Eliminar creador "+x.nombre);b.addEventListener("click",()=>guardarPreferencias({...preferencias,creadores:preferencias.creadores.filter((_,j)=>j!==i)}));fila.append(b);listaCreadores.append(fila);});}
     agregar.addEventListener("click",()=>{const n=nombre.value.trim();if(!n||preferencias.creadores.length>=500||preferencias.creadores.some(x=>x.tipo===tipo.value&&x.nombre.toLowerCase()===n.toLowerCase()))return;guardarPreferencias({...preferencias,creadores:[...preferencias.creadores,{tipo:tipo.value,nombre:n}]});nombre.value="";});
+    leerPreferencias=()=>preferencias;
+    restaurarPreferencias=p=>{localStorage.setItem(clave,JSON.stringify(p));preferencias=p;check.checked=p.mostrar;render();};
     panel.append(tipo,nombre,agregar,listaCreadores);render();nav.before(panel);
   }
   if(esMia){
@@ -154,7 +158,7 @@
     archivo.type="file";archivo.accept=".json,application/json";archivo.hidden=true;
     archivo.setAttribute("aria-label","Archivo de copia JSON");
     exportar.addEventListener("click",()=>{
-      const copia={formato:"yuriworld-biblioteca-personal",version:1,cuenta:id,fecha:new Date().toISOString(),datos:personales};
+      const copia={formato:"yuriworld-biblioteca-personal",version:1,cuenta:id,fecha:new Date().toISOString(),datos:personales,preferencias:leerPreferencias()};
       const url=URL.createObjectURL(new Blob([JSON.stringify(copia,null,2)],{type:"application/json"}));
       const a=document.createElement("a");a.href=url;a.download="yuriworld-biblioteca-"+new Date().toISOString().slice(0,10)+".json";
       document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -169,6 +173,7 @@
         if(file.size>10*1024*1024)throw new Error("Archivo demasiado grande (máximo 10 MB).");
         const copia=JSON.parse(await file.text());
         if(!copia||copia.formato!=="yuriworld-biblioteca-personal"||copia.version!==1||copia.cuenta!==id||!copia.datos||typeof copia.datos!=="object"||Array.isArray(copia.datos))throw new Error("Formato, versión o cuenta incorrectos.");
+        if(copia.preferencias!==undefined&&!preferenciasValidas(copia.preferencias))throw new Error("Preferencias inválidas.");
         const entradas=Object.entries(copia.datos);
         const nuevo=Object.assign(Object.create(null),personales);
         let conflictos=0;
@@ -177,8 +182,9 @@
           if(Object.hasOwn(personales,k)&&(personales[k].nota!==v.nota||personales[k].puntuacion!==v.puntuacion||(personales[k].estado||"")!==(v.estado||"")||JSON.stringify(personales[k].progreso)!==JSON.stringify(v.progreso)||JSON.stringify(personales[k].seguimiento)!==JSON.stringify(v.seguimiento)||!!personales[k].favorito!==!!v.favorito||JSON.stringify(personales[k].organizacion)!==JSON.stringify(v.organizacion)))conflictos++;
           nuevo[k]={nota:v.nota,puntuacion:v.puntuacion,...(v.estado?{estado:v.estado}:{}),...(v.progreso?{progreso:{unidad:v.progreso.unidad,actual:v.progreso.actual,total:v.progreso.total}}:{}),...(v.seguimiento?{seguimiento:v.seguimiento}:{}),...(v.favorito?{favorito:true}:{}),...(v.organizacion?{organizacion:v.organizacion}:{}),...(v.destacado===true&&v.favorito===true&&typeof v.tituloDestacado==="string"&&v.tituloDestacado.length<=300?{destacado:true,tituloDestacado:v.tituloDestacado}:{})};
         }
-        if(!confirm("Importar "+entradas.length+" registros locales. Se reemplazarán "+conflictos+" registros diferentes. Los demás se conservarán. Los cambios sin guardar se perderán.")){estado.textContent="Importación cancelada.";return;}
+        if(!confirm("Importar "+entradas.length+" registros locales. Se reemplazarán "+conflictos+" registros diferentes. Los demás se conservarán. Las preferencias incluidas reemplazarán las actuales. Los cambios sin guardar se perderán.")){estado.textContent="Importación cancelada.";return;}
         if(!guardarPersonal(nuevo)){estado.textContent="No se pudo recuperar la copia.";return;}
+        if(copia.preferencias!==undefined)restaurarPreferencias(copia.preferencias);
         pintar();estado.textContent="Copia recuperada: "+entradas.length+" registros.";
       }catch(e){estado.textContent="Copia rechazada: "+(e instanceof SyntaxError?"JSON inválido.":e.message);}
       finally{importar.disabled=false;}
