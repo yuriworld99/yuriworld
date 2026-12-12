@@ -95,7 +95,7 @@
   function guardarPersonal(nuevo){
     try {asignarIds(nuevo);localStorage.setItem(clavePersonal,JSON.stringify(nuevo));personales=nuevo;}
     catch(e){alert("No se pudieron guardar los datos locales.");return false;}
-    actualizarHistorial();return true;
+    actualizarHistorial();actualizarObjetivos();return true;
   }
   if(esMia){try{const copia=structuredClone(personales);asignarIds(copia);if(JSON.stringify(copia)!==JSON.stringify(personales)){localStorage.setItem(clavePersonal,JSON.stringify(copia));personales=copia;}}catch(e){console.warn("No se pudo migrar el historial local.");}}
   let pagina = memoria && Number.isInteger(memoria.pagina) ? Math.max(0,memoria.pagina) : 0;
@@ -135,6 +135,46 @@
   let leerPreferencias=()=>({mostrar:false,creadores:[]}), restaurarPreferencias=()=>{};
   nav.before(controles);
   let actualizarHistorial=()=>{};
+
+  let actualizarObjetivos=()=>{};
+  if(esMia){
+    const clave="yw_objetivos_v1:"+id;
+    const unidadesMeta={...unidades,obras:"Obras completadas"};
+    const periodos={diario:"Diario",semanal:"Semanal",mensual:"Mensual",anual:"Anual",personal:"Personalizado"};
+    const valido=g=>g&&uuidValido(g.id)&&typeof g.nombre==="string"&&g.nombre.trim()&&g.nombre.length<=100&&Object.hasOwn(unidadesMeta,g.unidad)&&Object.hasOwn(periodos,g.periodo)&&Number.isSafeInteger(g.meta)&&g.meta>0&&g.meta<=1000000&&fechaValida(g.inicio)&&g.inicio&&fechaValida(g.fin)&&(!g.fin||g.fin>=g.inicio)&&typeof g.pausa==="boolean"&&fechaValida(g.recordatorio);
+    const validarLista=x=>Array.isArray(x)&&x.length<=200&&x.every(valido)&&new Set(x.map(g=>g.id)).size===x.length;
+    let objetivos=[],bloqueado=false;
+    try{const x=JSON.parse(localStorage.getItem(clave)||"[]");if(!validarLista(x))throw Error();objetivos=x;}catch(e){bloqueado=true;}
+    const panel=document.createElement("details");panel.className="bib-controles";
+    const resumen=document.createElement("summary");resumen.textContent="Mis objetivos y retos (privados)";
+    const estado=document.createElement("p");estado.setAttribute("role","status");
+    const contenido=document.createElement("div");
+    const boton=(texto,fn)=>{const b=document.createElement("button");b.type="button";b.textContent=texto;b.addEventListener("click",fn);return b;};
+    const campo=(nombre,tipo)=>{const e=document.createElement("input");e.type=tipo;e.setAttribute("aria-label",nombre);return e;};
+    const nombre=campo("Nombre del objetivo","text"),meta=campo("Cantidad objetivo","number"),inicio=campo("Inicio del objetivo","date"),fin=campo("Fin del objetivo","date"),recordatorio=campo("Recordatorio del objetivo","date");
+    nombre.maxLength=100;meta.min=1;meta.max=1000000;meta.step=1;inicio.value=hoy();
+    const unidad=document.createElement("select"),periodo=document.createElement("select");
+    unidad.setAttribute("aria-label","Unidad del objetivo");periodo.setAttribute("aria-label","Período del objetivo");
+    for(const [k,v] of Object.entries(unidadesMeta))unidad.add(new Option(v,k));
+    for(const [k,v] of Object.entries(periodos))periodo.add(new Option(v,k));
+    periodo.value="personal";
+    const calcularFin=()=>{if(!inicio.value||periodo.value==="personal")return;const d=new Date(inicio.value+"T00:00:00Z");if(periodo.value==="diario"){}else if(periodo.value==="semanal")d.setUTCDate(d.getUTCDate()+6);else {const dia=d.getUTCDate();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+(periodo.value==="anual"?12:1));const max=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();d.setUTCDate(Math.min(dia,max));d.setUTCDate(d.getUTCDate()-1);}fin.value=d.toISOString().slice(0,10);};
+    inicio.addEventListener("change",calcularFin);periodo.addEventListener("change",calcularFin);
+    let editando=null;
+    const guardar=x=>{if(bloqueado||!validarLista(x)){estado.textContent="Objetivos inválidos o almacenamiento bloqueado.";return false;}try{localStorage.setItem(clave,JSON.stringify(x));objetivos=x;actualizarObjetivos();return true;}catch(e){estado.textContent="No se pudieron guardar los objetivos.";return false;}};
+    const limpiar=()=>{editando=null;nombre.value="";meta.value="";inicio.value=hoy();fin.value="";recordatorio.value="";periodo.value="personal";};
+    const formulario=document.createElement("div");
+    for(const [t,e] of [["Nombre",nombre],["Unidad",unidad],["Cantidad",meta],["Período",periodo],["Inicio",inicio],["Fin opcional",fin],["Recordatorio",recordatorio]]){const l=document.createElement("label");l.append(t+" ",e);formulario.append(l);}
+    formulario.append(boton("Guardar objetivo",()=>{calcularFin();const anterior=objetivos.find(g=>g.id===editando);const g={id:editando||crypto.randomUUID(),nombre:nombre.value.trim(),unidad:unidad.value,meta:meta.valueAsNumber,periodo:periodo.value,inicio:inicio.value,fin:fin.value,recordatorio:recordatorio.value,pausa:anterior?.pausa||false};if(!valido(g)){estado.textContent="Revisá los campos del objetivo.";return;}if(guardar(anterior?objetivos.map(x=>x.id===g.id?g:x):[...objetivos,g])){limpiar();estado.textContent="Objetivo guardado.";}}),boton("Cancelar edición de objetivo",limpiar));
+    const progreso=g=>{let n=0;const dentro=f=>f&&f>=g.inicio&&(!g.fin||f<=g.fin)&&f<=hoy();for(const r of Object.values(personales)){const s=r.seguimiento;if(!s)continue;if(g.unidad==="obras"){if(dentro(s.fin))n++;}else for(const h of s.sesiones)if(h.unidad===g.unidad&&dentro(h.fecha))n=Math.min(Number.MAX_SAFE_INTEGER,n+h.cantidad);}return n;};
+    actualizarObjetivos=()=>{if(!panel.open)return;contenido.replaceChildren();if(!objetivos.length)contenido.append(mensaje("Todavía no hay objetivos."));for(const g of objetivos){const n=progreso(g),p=document.createElement("p"),barra=document.createElement("progress");barra.max=g.meta;barra.value=Math.min(n,g.meta);barra.setAttribute("aria-label","Progreso de "+g.nombre);p.textContent=g.nombre+" · "+n+"/"+g.meta+" "+unidadesMeta[g.unidad]+" · "+(n>=g.meta?"Cumplido":g.pausa?"Pausado":g.fin&&g.fin<hoy()?"Vencido":"Activo")+(g.recordatorio&&g.recordatorio<=hoy()&&n<g.meta&&!g.pausa?" · Recordatorio pendiente":"");const item=document.createElement("div");item.append(p,barra,boton("Editar objetivo: "+g.nombre,()=>{editando=g.id;nombre.value=g.nombre;unidad.value=g.unidad;meta.value=g.meta;periodo.value=g.periodo;inicio.value=g.inicio;fin.value=g.fin;recordatorio.value=g.recordatorio;}),boton((g.pausa?"Reanudar":"Pausar")+" objetivo: "+g.nombre,()=>guardar(objetivos.map(x=>x.id===g.id?{...x,pausa:!x.pausa}:x))),boton("Eliminar objetivo: "+g.nombre,()=>{if(confirm("¿Eliminar objetivo?"))guardar(objetivos.filter(x=>x.id!==g.id));}));contenido.append(item);}};
+    const archivo=campo("Archivo de objetivos JSON","file");archivo.accept=".json,application/json";
+    archivo.addEventListener("change",async()=>{const f=archivo.files[0];archivo.value="";if(!f)return;try{if(f.size>1000000)throw Error();const x=JSON.parse(await f.text());if(x.formato!=="yuriworld-objetivos"||x.version!==1||x.cuenta!==id||!validarLista(x.datos))throw Error();const m=new Map(objetivos.map(g=>[g.id,g]));for(const g of x.datos){if(m.has(g.id)&&JSON.stringify(m.get(g.id))!==JSON.stringify(g))throw Error();m.set(g.id,g);}if(confirm("¿Recuperar objetivos?")&&guardar([...m.values()]))estado.textContent="Objetivos recuperados.";}catch(e){estado.textContent="Copia de objetivos rechazada."; }});
+    panel.append(resumen,formulario,boton("Exportar objetivos JSON",()=>{const url=URL.createObjectURL(new Blob([JSON.stringify({formato:"yuriworld-objetivos",version:1,cuenta:id,datos:objetivos})],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="yuriworld-objetivos.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}),archivo,estado,contenido);
+    if(bloqueado)estado.textContent="Datos de objetivos inválidos; se conserva el original.";
+    panel.addEventListener("toggle",actualizarObjetivos);nav.before(panel);
+  }
+
   if(esMia){
     const panel=document.createElement("details");panel.className="bib-controles";
     const resumen=document.createElement("summary");resumen.textContent="Mi historial de actividad (privado)";
