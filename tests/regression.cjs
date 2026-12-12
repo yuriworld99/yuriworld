@@ -113,3 +113,18 @@ async function testSocialInteractions() {
   console.log('Five shared social interaction tests passed (mock dependencies).');
 }
 testSocialInteractions().catch(error=>{console.error(error);process.exitCode=1;});
+
+ // Audit legacy root script references before retirement.
+ function auditLegacyLibrary(dir) {
+   for (const entry of fs.readdirSync(dir,{withFileTypes:true})) {
+     if (entry.name.startsWith('.') || ['node_modules','tests'].includes(entry.name)) continue;
+     const full=path.join(dir,entry.name);
+     if(entry.isDirectory()) {auditLegacyLibrary(full);continue;}
+     if(!/\.(html|js|json|css|webmanifest)$/i.test(entry.name)) continue;
+     if(full===path.join(root,'biblioteca-boton.js')) continue;
+     const source=fs.readFileSync(full,'utf8');
+     if(/(?:^|[^\w/.-])(?:\.\/|\/)?biblioteca-boton\.js\b/m.test(source)) throw new Error('Legacy library script reference: '+full);
+   }
+ }
+ auditLegacyLibrary(root);
+ console.log('No direct references to legacy root library script.');
