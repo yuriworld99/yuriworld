@@ -12,12 +12,7 @@
       document.head.appendChild(enlaceCss);
     }
 
-    const ESTADOS = [
-      ["quiero_leer", "Quiero leer"],
-      ["leyendo", "Leyendo"],
-      ["completada", "Completada"],
-      ["abandonada", "Abandonada"]
-    ];
+    const { estados: ESTADOS, cambiar } = window.YW_BIBLIOTECA;
 
     const caja = document.createElement("section");
     caja.className = "bib-caja";
@@ -91,27 +86,7 @@
         bloquear(true);
 
         try {
-          if (actual === par[0]) {
-            const { error } = await supabaseClient
-              .from("biblioteca")
-              .delete()
-              .eq("recomendacion_id", id)
-              .eq("user_id", sesion.user.id);
-            if (error) throw error;
-            actual = null;
-          } else {
-            const { error } = await supabaseClient.from("biblioteca").upsert(
-              {
-                user_id: sesion.user.id,
-                recomendacion_id: id,
-                estado: par[0],
-                updated_at: new Date().toISOString()
-              },
-              { onConflict: "user_id,recomendacion_id" }
-            );
-            if (error) throw error;
-            actual = par[0];
-          }
+          actual = await cambiar(supabaseClient, sesion.user.id, id, actual, par[0]);
         } catch (error) {
           console.error("Error en la biblioteca:", error);
           alert("No se pudo guardar. Probá de nuevo.");
