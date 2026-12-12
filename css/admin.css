@@ -159,3 +159,14 @@
 .admin-indicadores { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 12px; }
 .admin-indicadores p { margin: 0; padding: 16px; border: 1px solid var(--borde-medio); border-radius: 12px; background: var(--superficie); }
 .admin-indicadores strong { display: block; font-size: 1.5rem; }
+
+#catalogo-obras { display:grid; gap:12px; }
+#catalogo-obras.catalogo-cuadricula { grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr)); }
+.catalogo-obra { display:flex; gap:12px; padding:12px; border:1px solid var(--borde-medio); border-radius:12px; background:var(--superficie); min-width:0; overflow-wrap:anywhere; }
+.catalogo-obra > div:last-child { min-width:0; flex:1; }
+.catalogo-cuadricula .catalogo-obra { flex-direction:column; }
+.catalogo-portada { width:80px; max-width:100%; aspect-ratio:2/3; flex-shrink:0; background:var(--fondo-pagina); border-radius:8px; overflow:hidden; display:grid; place-items:center; font-size:.8rem; text-align:center; }
+.catalogo-portada img { width:100%; height:100%; object-fit:contain; }
+.catalogo-cuadricula .catalogo-portada,#catalogo-ficha .catalogo-portada { width:140px; }
+#catalogo-ficha { overflow-wrap:anywhere; }
+#catalogo-ficha p { white-space:pre-wrap; }
