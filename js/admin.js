@@ -98,6 +98,40 @@
     }
     return s;
   }
+  const moderadoresDemo=Object.freeze({"demo-1":"Moderador de prueba A","demo-2":"Moderador de prueba B","demo-3":"Moderador de prueba C"});
+  const claveAsignaciones="yw_admin_asignaciones_v1:"+sesion.user.id;
+  const filtroResponsable=filtro("Responsable simulado",{sin:"Sin responsable",...moderadoresDemo});
+  function leerAsignaciones(){
+    const datos=JSON.parse(localStorage.getItem(claveAsignaciones)||"[]");
+    if(!Array.isArray(datos)||datos.length>1000||datos.some(r=>!r||typeof r.denuncia!=="string"||!Object.hasOwn(moderadoresDemo,r.responsable)||r.autor!==sesion.user.id||!Number.isFinite(Date.parse(r.fecha)))||new Set(datos.map(r=>r.denuncia)).size!==datos.length)throw Error("Asignaciones inválidas");
+    return datos;
+  }
+  function crearAsignacion(denuncia){
+    const caja=document.createElement("div");caja.className="den-asignacion";
+    const turno=solicitud;
+    const id=String(denuncia.id);
+    let datos;
+    try{datos=leerAsignaciones();}catch{caja.append(crearParrafo("","Asignaciones locales inaccesibles. No se sobrescribirán."));return caja;}
+    const actual=datos.find(r=>r.denuncia===id);
+    const selector=filtro("Responsable simulado de denuncia",moderadoresDemo);
+    selector.options[0].textContent="Sin responsable";selector.value=actual?.responsable||"";
+    const aviso=crearParrafo("","");aviso.setAttribute("role","status");
+    caja.append(crearParrafo("","Asignación simulada, privada y local. No concede permisos ni notifica a usuarios."),crearParrafo("den-responsable",actual?moderadoresDemo[actual.responsable]+" · "+new Date(actual.fecha).toLocaleString("es"):"Sin responsable"),selector,crearBoton("Guardar responsable","",()=>{
+      if(!autorizado||turno!==solicitud||!caja.isConnected)return;
+      const valor=selector.value;
+      if(valor&&!Object.hasOwn(moderadoresDemo,valor)){aviso.textContent="Responsable inválido.";return;}
+      try{
+        const anteriores=leerAsignaciones();
+        const previo=anteriores.find(r=>r.denuncia===id);
+        if((previo?.responsable||"")===valor){aviso.textContent="Sin cambios.";return;}
+        const siguientes=anteriores.filter(r=>r.denuncia!==id);
+        if(valor)siguientes.push({denuncia:id,responsable:valor,autor:sesion.user.id,fecha:new Date().toISOString()});
+        if(siguientes.length>1000)throw Error("Límite");
+        localStorage.setItem(claveAsignaciones,JSON.stringify(siguientes));aplicar();
+      }catch{aviso.textContent="No se pudo guardar la asignación local. Se conservaron los datos anteriores.";}
+    }),aviso);
+    return caja;
+  }
   const tipoFiltro = filtro("Tipo de denuncia", TIPOS);
   const motivoFiltro = filtro("Motivo de denuncia", MOTIVOS);
   const desde = document.createElement("input"); desde.type = "date"; desde.setAttribute("aria-label","Desde");
@@ -108,7 +142,7 @@
   function aplicar() { pagina = 0; cargarDenuncias(); }
   const aplicarBoton = crearBoton("Buscar y filtrar", "", aplicar);
   const limpiar = crearBoton("Limpiar filtros", "", () => {
-    buscar.value = tipoFiltro.value = motivoFiltro.value = desde.value = hasta.value = ""; aplicar();
+    buscar.value = tipoFiltro.value = motivoFiltro.value = desde.value = hasta.value = filtroResponsable.value = ""; aplicar();
   });
   buscar.addEventListener("keydown", e => { if (e.key === "Enter") aplicar(); });
   controles.style.flexWrap = "wrap";
@@ -124,7 +158,7 @@
   const niveles=["Normal","Media","Alta","Urgente"];
   const prioridad = ds=>manuales.get(claveGrupo(ds[0])) ?? (ds.some(d=>d.motivo==="acoso"||d.motivo==="contenido_inapropiado") ? 2 : new Set(ds.map(d=>d.denunciante_id).filter(Boolean)).size>=3 ? 1 : 0);
   agrupar.addEventListener("change", aplicar);
-  controles.append(etiquetaGrupo, buscar, alcance, zona, tipoFiltro, motivoFiltro, desde, hasta, aplicarBoton, limpiar, orden, anterior, siguiente, indicador);
+  controles.append(etiquetaGrupo, buscar, alcance, zona, tipoFiltro, motivoFiltro, filtroResponsable, desde, hasta, aplicarBoton, limpiar, orden, anterior, siguiente, indicador);
   lista.before(controles);
   orden.addEventListener("change", () => { ascendente = orden.value === "antiguas"; pagina = 0; cargarDenuncias(); });
 
@@ -446,6 +480,7 @@
     tarjeta.appendChild(botones);
     tarjeta.appendChild(crearNotas(denuncia));
     mostrarResolucion(denuncia,tarjeta);
+    tarjeta.append(crearAsignacion(denuncia));
     return tarjeta;
   }
 
@@ -469,6 +504,10 @@
     let denuncias, error, limiteAlcanzado = false;
     const termino = buscar.value.trim();
     const agrupada=agrupar.checked;
+    const responsable=filtroResponsable.value;
+    let asignaciones=new Map();
+    if(responsable){try{asignaciones=new Map(leerAsignaciones().map(r=>[r.denuncia,r.responsable]));}catch{lista.textContent="No se pudieron leer las asignaciones locales.";return;}}
+    const coincideResponsable=d=>!responsable||(responsable==="sin"?!asignaciones.has(String(d.id)):asignaciones.get(String(d.id))===responsable);
     let gruposPagina=[];
     if (termino && alcance.value !== "detalle") {
       // Buscar por lotes en las denuncias autorizadas, sin depender de nuevas relaciones SQL.
@@ -506,7 +545,7 @@
         for(const d of lote.data){
           const o=objetos.get(d.tipo+":"+d.objeto_id)||{};
           const campos=modo==="usuarios"?[nombres.get(d.denunciante_id),nombres.get(o.user_id),o.username]:[o.titulo,o.contenido,o.rec_titulo,o.texto,o.descripcion,o.autor,o.username];
-          if(campos.some(v=>v!=null&&contiene(v))) coincidencias.push(d);
+          if(coincideResponsable(d)&&campos.some(v=>v!=null&&contiene(v))) coincidencias.push(d);
         }
         if((!agrupada && coincidencias.length > (pagina+1)*tamano) || lote.data.length<50) break;
         if(offset>=9950){
@@ -518,16 +557,17 @@
         }
       }
       denuncias=agrupada?coincidencias:coincidencias.slice(pagina*tamano,(pagina+1)*tamano+1);
-    } else if (agrupada) {
+    } else if (agrupada || responsable) {
       denuncias=[];
       for(let offset=0;offset<=10000;offset+=50){
         const r=await consulta.order("created_at",{ascending:ascendente}).order("id",{ascending:ascendente}).range(offset,Math.min(offset+49,10000));
         if(turno!==solicitud||!autorizado)return;
         if(r.error||!Array.isArray(r.data)){error=true;break;}
         if(offset===10000){limiteAlcanzado=r.data.length>0;break;}
-        denuncias.push(...r.data);
-        if(r.data.length<50)break;
+        denuncias.push(...r.data.filter(coincideResponsable));
+        if((!agrupada&&denuncias.length>(pagina+1)*tamano)||r.data.length<50)break;
       }
+      if(!agrupada)denuncias=denuncias.slice(pagina*tamano,(pagina+1)*tamano+1);
     } else {
       ({data:denuncias,error}=await consulta.order("created_at", { ascending: ascendente }).order("id", { ascending: ascendente }).range(pagina*tamano,pagina*tamano+tamano));
     }
