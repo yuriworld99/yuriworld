@@ -26,20 +26,22 @@
 
   let estadoActual = "pendiente";
 
-  const { data: datosSesion } = await supabaseClient.auth.getSession();
-  const sesion = datosSesion.session;
+  const { data: datosSesion, error: errorSesion } = await supabaseClient.auth.getSession();
+  if (errorSesion) { estado.textContent = "No se pudo comprobar la sesión. Recargá la página."; return; }
+  const sesion = datosSesion?.session;
 
   if (!sesion) {
     estado.textContent = "Iniciá sesión para entrar al panel.";
     return;
   }
 
-  const { data: admin } = await supabaseClient
+  const { data: admin, error: errorAdmin } = await supabaseClient
     .from("administradores")
     .select("user_id")
     .eq("user_id", sesion.user.id)
     .maybeSingle();
 
+  if (errorAdmin) { estado.textContent = "No se pudieron comprobar los permisos. Recargá la página."; return; }
   if (!admin) {
     estado.textContent = "Esta página es solo para administradores.";
     return;
@@ -47,6 +49,26 @@
 
   estado.hidden = true;
   contenido.hidden = false;
+  let autorizado = true;
+  let solicitud = 0;
+  function cerrarPanel() {
+    autorizado = false;
+    solicitud++;
+    contenido.hidden = true;
+    estado.hidden = false;
+    estado.textContent = "La sesión cambió. Recargá la página para comprobar los permisos.";
+  }
+  supabaseClient.auth.onAuthStateChange((evento, nuevaSesion) => {
+    if (!nuevaSesion || nuevaSesion.user.id !== sesion.user.id) cerrarPanel();
+  });
+  document.querySelectorAll("[data-seccion]").forEach(boton => {
+    boton.addEventListener("click", () => {
+      const seccion = boton.dataset.seccion;
+      document.querySelectorAll("[data-seccion]").forEach(b => b.setAttribute("aria-pressed", String(b === boton)));
+      document.getElementById("admin-resumen").hidden = seccion !== "resumen";
+      document.getElementById("admin-denuncias").hidden = seccion !== "denuncias";
+    });
+  });
 
   function crearParrafo(clase, texto) {
     const parrafo = document.createElement("p");
@@ -87,11 +109,14 @@
   async function actualizarConteos() {
     const estados = ["pendiente", "revisada", "descartada"];
     for (const nombre of estados) {
-      const { count } = await supabaseClient
+      const { count, error } = await supabaseClient
         .from("denuncias")
         .select("id", { count: "exact", head: true })
         .eq("estado", nombre);
-      document.getElementById("conteo-" + nombre).textContent = count || 0;
+      if (!autorizado) return;
+      const valor = error || count == null ? "—" : String(count);
+      document.getElementById("conteo-" + nombre).textContent = valor;
+      document.getElementById("resumen-" + nombre).textContent = valor;
     }
   }
 
@@ -100,6 +125,7 @@
   }
 
   async function cambiarEstado(denuncia, nuevoEstado) {
+    if (!autorizado) return;
     const { error } = await supabaseClient
       .from("denuncias")
       .update({ estado: nuevoEstado })
@@ -113,6 +139,7 @@
   }
 
   async function borrarContenido(denuncia, objeto) {
+    if (!autorizado) return;
     const tabla = TABLAS[denuncia.tipo];
     if (!tabla) return;
 
@@ -279,6 +306,8 @@
   }
 
   async function cargarDenuncias() {
+    if (!autorizado) return;
+    const turno = ++solicitud;
     lista.textContent = "Cargando denuncias...";
 
     const { data: denuncias, error } = await supabaseClient
@@ -288,6 +317,7 @@
       .order("created_at", { ascending: false })
       .limit(50);
 
+    if (turno !== solicitud || !autorizado) return;
     if (error) {
       lista.textContent = "No se pudieron cargar las denuncias.";
       return;
@@ -375,7 +405,7 @@
       const objeto = objetos[denuncia.tipo] ? objetos[denuncia.tipo][denuncia.objeto_id] : null;
       fragmento.appendChild(crearDenuncia(denuncia, objeto, nombres));
     });
-    lista.replaceChildren(fragmento);
+    if (turno === solicitud && autorizado) lista.replaceChildren(fragmento);
   }
 
   botonesPestana.forEach(function (boton) {
@@ -388,5 +418,10 @@
     });
   });
 
-  recargar();
-})();
+  await recargar();
+})().catch(() => {
+  document.getElementById("contenido-admin").hidden = true;
+  const estado = document.getElementById("estado-admin");
+  estado.hidden = false;
+  estado.textContent = "No se pudo inicializar el panel. Recargá la página.";
+});
