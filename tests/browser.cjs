@@ -37,5 +37,37 @@ const assert=require('node:assert/strict');
  });
  assert.deepEqual(library,{saved:'leyendo',removed:null,count:1,states:4,calls:['biblioteca','leyendo','user_id,recomendacion_id','biblioteca','recomendacion_id','r','user_id','u']});
  console.log('Chromium library core test passed');
+ const comments=await browser.newPage();
+ await comments.route('**/*',route=>route.fulfill({contentType:'text/html',body:'<div class="respuesta" data-id="r" data-nombre="Yuri"><div class="respuesta-acciones"><button class="respuesta-responder">Responder</button><button>Borrar</button></div></div>'}));
+ await comments.goto('https://example.test/publicacion.html?id=p');
+ await comments.evaluate(()=>{
+   window.calls=[];
+   window.supabaseClient={auth:{async getSession(){return {data:{session:{user:{id:'u'}}}};}},from(table){return {
+     select(){return this;},eq(){return this;},async in(){return {data:table==='me_gusta_respuestas_conteo'?[{respuesta_id:'r',cantidad:2}]:[]};},
+     async insert(data){calls.push(['insert',data]);return {error:null};},
+     delete(){calls.push(['delete']);return this;},then(resolve){resolve({error:null});}
+   };}};
+ });
+ await comments.addScriptTag({path:'js/comentarios-menu.js'});
+ await comments.addScriptTag({path:'js/comentarios-reaccion.js'});
+ await comments.addScriptTag({path:'js/comentarios-reaccion.js'});
+ const like=comments.getByRole('button',{name:'Me gusta',exact:true});
+ await like.waitFor();
+ assert.equal(await like.count(),1);
+ assert.equal(await like.textContent(),'2');
+ await like.click();
+ await comments.waitForFunction(()=>document.querySelector('[aria-label="Me gusta"]').getAttribute('aria-pressed')==='true');
+ assert.equal(await like.textContent(),'3');
+ await like.click();
+ await comments.waitForFunction(()=>document.querySelector('[aria-label="Me gusta"]').getAttribute('aria-pressed')==='false');
+ assert.equal(await like.textContent(),'2');
+ const menu=comments.getByRole('button',{name:'Más opciones'});
+ assert.equal(await menu.count(),1);
+ await menu.click();
+ await comments.getByRole('button',{name:'Borrar',exact:true}).waitFor({state:'visible'});
+ await comments.getByRole('button',{name:'Responder',exact:true}).click();
+ await comments.getByRole('button',{name:'Borrar',exact:true}).waitFor({state:'hidden'});
+ assert.equal(await comments.evaluate(()=>calls.length),2);
+ console.log('Chromium comment reactions and menu test passed');
  } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
