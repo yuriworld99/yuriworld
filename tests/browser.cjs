@@ -655,6 +655,68 @@ const assert=require('node:assert/strict');
  await comments.getByRole('button',{name:'Borrar',exact:true}).waitFor({state:'hidden'});
  assert.equal(await comments.evaluate(()=>calls.length),2);
  console.log('Browser comment reactions and menu test passed');
+
+ const fs=require('node:fs');
+ const admin=await browser.newPage();
+ await admin.route('**/*',r=>r.abort());
+ async function abrirAdmin(mode){
+  await admin.setContent(fs.readFileSync('admin.html','utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,''));
+  await admin.evaluate(mode=>{
+   window.adminCalls=[];
+   window.supabaseClient={auth:{
+    async getSession(){return {data:{session:mode==='anon'?null:{user:{id:'u'}}},error:mode==='sessionError'?{}:null};},
+    onAuthStateChange(fn){window.changeAdminSession=fn;}
+   },from(table){
+    adminCalls.push(table);
+    let state='',head=false;
+    return {select(fields,opts){head=!!opts?.head;return this;},eq(k,v){state=v;return this;},order(){return this;},
+     async maybeSingle(){return {data:mode==='user'?null:{user_id:'u'},error:mode==='permissionError'?{}:null};},
+     async limit(){if(state==='revisada')await new Promise(r=>setTimeout(r,150));return {data:[],error:mode==='listError'?{}:null};},
+     then(resolve){resolve({count:state==='pendiente'?3:state==='revisada'?2:0,error:mode==='countError'?{}:null});}
+    };
+   }};
+  },mode);
+  await admin.addScriptTag({path:'js/admin.js'});
+ }
+ for(const [mode,msg] of [['anon','Iniciá sesión'],['user','solo para administradores'],['sessionError','comprobar la sesión'],['permissionError','comprobar los permisos']]){
+  await abrirAdmin(mode);
+  await admin.locator('#estado-admin').filter({hasText:msg}).waitFor();
+  assert.equal(await admin.locator('#contenido-admin').isVisible(),false);
+  assert.equal(await admin.evaluate(()=>adminCalls.includes('denuncias')),false);
+ }
+ await abrirAdmin('ok');
+ await admin.locator('#contenido-admin').waitFor();
+ await admin.waitForFunction(()=>document.querySelector('#resumen-descartada').textContent==='0');
+ await admin.getByRole('button',{name:'Resumen',exact:true}).click();
+ assert.equal(await admin.locator('#resumen-pendiente').textContent(),'3');
+ assert.equal(await admin.locator('#resumen-revisada').textContent(),'2');
+ assert.equal(await admin.locator('#admin-denuncias').isVisible(),false);
+ for(const width of [390,1280])for(const theme of ['light','dark']){
+  await admin.setViewportSize({width,height:800});
+  await admin.evaluate(t=>document.documentElement.dataset.theme=t,theme);
+  await admin.addStyleTag({path:'css/style.css'});
+  await admin.addStyleTag({path:'css/admin.css'});
+  assert.equal(await admin.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  assert.equal(await admin.evaluate(()=>getComputedStyle(document.documentElement).colorScheme),theme);
+ }
+ await admin.getByRole('button',{name:'Denuncias',exact:true}).click();
+ await admin.locator('[data-estado="revisada"]').click();
+ await admin.locator('[data-estado="pendiente"]').click();
+ await admin.waitForTimeout(200);
+ assert.equal(await admin.locator('[data-estado="pendiente"]').evaluate(e=>e.classList.contains('activa')),true);
+ await admin.evaluate(()=>changeAdminSession('SIGNED_OUT',null));
+ await admin.locator('#estado-admin').filter({hasText:'La sesión cambió'}).waitFor();
+ assert.equal(await admin.locator('#contenido-admin').isVisible(),false);
+ await abrirAdmin('ok');
+ await admin.locator('#contenido-admin').waitFor();
+ await admin.evaluate(()=>changeAdminSession('SIGNED_IN',{user:{id:'otro'}}));
+ assert.equal(await admin.locator('#contenido-admin').isVisible(),false);
+ await abrirAdmin('countError');
+ await admin.locator('#conteo-pendiente').filter({hasText:'—'}).waitFor();
+ await abrirAdmin('listError');
+ await admin.locator('#lista-denuncias').filter({hasText:'No se pudieron cargar'}).waitFor();
+ await admin.close();
+ console.log('Admin access, session, navigation, counters, errors and responsive checks passed');
  const visual=await browser.newPage();
  await visual.route('**/*',route=>route.abort());
  for(const width of [390,1280]){
