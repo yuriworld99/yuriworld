@@ -668,9 +668,16 @@ const assert=require('node:assert/strict');
     onAuthStateChange(fn){window.changeAdminSession=fn;}
    },from(table){
     adminCalls.push(table);
-    let state='',head=false;
-    return {select(fields,opts){head=!!opts?.head;return this;},eq(k,v){state=v;return this;},order(){return this;},update(){return this;},
+    let state='',head=false,ascending=false;
+    return {select(fields,opts){head=!!opts?.head;return this;},eq(k,v){state=v;return this;},order(k,o){ascending=o.ascending;return this;},update(){return this;},
      async maybeSingle(){return {data:mode==='user'?null:{user_id:'u'},error:mode==='permissionError'?{}:null};},
+     async range(start,end){
+      if(mode==='pagination'){
+       const rows=Array.from({length:103},(_,i)=>({id:String(i),tipo:'perfil',objeto_id:String(i),motivo:'otro',detalle:'Fila '+i,estado:state,created_at:'2026-01-01',denunciante_id:'u'}));
+       return {data:(ascending?rows:rows.reverse()).slice(start,end+1)};
+      }
+      return this.limit();
+     },
      async limit(){
       if(['race','raceError','countRace'].includes(mode)){
        const s=state;
@@ -770,6 +777,21 @@ const assert=require('node:assert/strict');
  await admin.waitForTimeout(100);
  assert.equal(await admin.locator('#resumen-pendiente').textContent(),'7');
  assert.equal(await admin.locator('#conteo-pendiente').textContent(),'7');
+ await abrirAdmin('pagination');
+ await admin.locator('.den-detalle').filter({hasText:'Fila 102'}).waitFor();
+ assert.equal(await admin.locator('.denuncia').count(),50);
+ assert.equal(await admin.getByRole('button',{name:'Anterior',exact:true}).isDisabled(),true);
+ await admin.getByRole('button',{name:'Siguiente',exact:true}).click();
+ await admin.waitForFunction(()=>document.querySelector('.den-detalle')?.textContent==='Fila 52');
+ await admin.getByRole('button',{name:'Siguiente',exact:true}).click();
+ await admin.waitForFunction(()=>document.querySelector('.den-detalle')?.textContent==='Fila 2');
+ assert.equal(await admin.locator('.denuncia').count(),3);
+ assert.equal(await admin.getByRole('button',{name:'Siguiente',exact:true}).isDisabled(),true);
+ await admin.getByRole('button',{name:'Anterior',exact:true}).click();
+ await admin.waitForFunction(()=>document.querySelector('.den-detalle')?.textContent==='Fila 52');
+ await admin.getByLabel('Orden de denuncias').selectOption('antiguas');
+ await admin.waitForFunction(()=>document.querySelector('.den-detalle')?.textContent==='Fila 0');
+ assert.equal(await admin.getByRole('button',{name:'Anterior',exact:true}).isDisabled(),true);
  await admin.close();
  console.log('Admin access, session, navigation, counters, errors and responsive checks passed');
  const visual=await browser.newPage();
