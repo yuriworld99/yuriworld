@@ -9,90 +9,56 @@ const SUPABASE_KEY = "sb_publishable_JG7AQQ_tTJJ6SNKVjU50PQ_VNxlzTim";
 
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
+// Carga compartida; mantiene los elementos y el comportamiento asíncrono.
+function ywCargarScript(ruta) {
+  const script = document.createElement("script");
+  script.src = ruta;
+  document.head.appendChild(script);
+  return script;
+}
+
 // Módulos generales: conservar orden de inserción y carga asíncrona existente.
-const scriptLayout = document.createElement("script");
-scriptLayout.src = "js/layout.js?v=2";
-document.head.appendChild(scriptLayout);
+const scriptLayout = ywCargarScript("js/layout.js?v=2");
 
-const scriptAvatares = document.createElement("script");
-scriptAvatares.src = "js/avatares.js?v=1";
-document.head.appendChild(scriptAvatares);
+const scriptAvatares = ywCargarScript("js/avatares.js?v=1");
 
-const scriptDenunciar = document.createElement("script");
-scriptDenunciar.src = "js/denunciar.js?v=2";
-document.head.appendChild(scriptDenunciar);
+const scriptDenunciar = ywCargarScript("js/denunciar.js?v=2");
 
-const scriptNotificaciones = document.createElement("script");
-scriptNotificaciones.src = "js/notificaciones-menu.js?v=1";
-document.head.appendChild(scriptNotificaciones);
+const scriptNotificaciones = ywCargarScript("js/notificaciones-menu.js?v=1");
 
-const scriptMenuAdmin = document.createElement("script");
-scriptMenuAdmin.src = "js/menu-admin.js?v=1";
-document.head.appendChild(scriptMenuAdmin);
+const scriptMenuAdmin = ywCargarScript("js/menu-admin.js?v=1");
 
-const scriptSeguidores = document.createElement("script");
-scriptSeguidores.src = "js/seguidores.js?v=1";
-document.head.appendChild(scriptSeguidores);
+const scriptSeguidores = ywCargarScript("js/seguidores.js?v=1");
 
-const scriptSiguiendo = document.createElement("script");
-scriptSiguiendo.src = "js/siguiendo.js?v=1";
-document.head.appendChild(scriptSiguiendo);
+const scriptSiguiendo = ywCargarScript("js/siguiendo.js?v=1");
 
-const scriptPush = document.createElement("script");
-scriptPush.src = "js/push.js?v=1";
-document.head.appendChild(scriptPush);
+const scriptPush = ywCargarScript("js/push.js?v=1");
 
-const scriptNavExplorar = document.createElement("script");
-scriptNavExplorar.src = "js/nav-explorar.js?v=1";
-document.head.appendChild(scriptNavExplorar);
+const scriptNavExplorar = ywCargarScript("js/nav-explorar.js?v=1");
 
-const scriptLegal = document.createElement("script");
-scriptLegal.src = "js/legal.js?v=1";
-document.head.appendChild(scriptLegal);
+const scriptLegal = ywCargarScript("js/legal.js?v=1");
 
-const scriptCuenta = document.createElement("script");
-scriptCuenta.src = "js/cuenta.js?v=1";
-document.head.appendChild(scriptCuenta);
+const scriptCuenta = ywCargarScript("js/cuenta.js?v=1");
 
-const scriptInsignias = document.createElement("script");
-scriptInsignias.src = "js/insignias.js?v=4";
-document.head.appendChild(scriptInsignias);
+const scriptInsignias = ywCargarScript("js/insignias.js?v=4");
 
-const scriptSecciones = document.createElement("script");
-scriptSecciones.src = "js/inicio-secciones.js?v=1";
-document.head.appendChild(scriptSecciones);
+const scriptSecciones = ywCargarScript("js/inicio-secciones.js?v=1");
 
-const scriptExplorarTipos = document.createElement("script");
-scriptExplorarTipos.src = "js/explorar-tipos.js?v=3";
-document.head.appendChild(scriptExplorarTipos);
+const scriptExplorarTipos = ywCargarScript("js/explorar-tipos.js?v=3");
 
-const scriptEditarBoton = document.createElement("script");
-scriptEditarBoton.src = "js/editar-rec-boton.js?v=2";
-document.head.appendChild(scriptEditarBoton);
+const scriptEditarBoton = ywCargarScript("js/editar-rec-boton.js?v=2");
 
-const scriptBibliotecaBoton = document.createElement("script");
-scriptBibliotecaBoton.src = "js/biblioteca-boton.js?v=1";
-document.head.appendChild(scriptBibliotecaBoton);
+const scriptBibliotecaBoton = ywCargarScript("js/biblioteca-boton.js?v=1");
 
-const scriptBibliotecaEnlaces = document.createElement("script");
-scriptBibliotecaEnlaces.src = "js/biblioteca-enlaces.js?v=1";
-document.head.appendChild(scriptBibliotecaEnlaces);
+const scriptBibliotecaEnlaces = ywCargarScript("js/biblioteca-enlaces.js?v=1");
 
-const scriptMenciones = document.createElement("script");
-scriptMenciones.src = "js/menciones.js?v=1";
-document.head.appendChild(scriptMenciones);
+const scriptMenciones = ywCargarScript("js/menciones.js?v=1");
 
-const scriptModulos = document.createElement("script");
-scriptModulos.src = "js/modulos.js?v=1";
-document.head.appendChild(scriptModulos);
+const scriptModulos = ywCargarScript("js/modulos.js?v=1");
 
-const scriptUnir = document.createElement("script");
-scriptUnir.src = "js/unir-recomendaciones.js?v=1";
-document.head.appendChild(scriptUnir);
+const scriptUnir = ywCargarScript("js/unir-recomendaciones.js?v=1");
 
-const scriptDuplicadas = document.createElement("script");
-scriptDuplicadas.src = "js/duplicadas.js?v=2";
-document.head.appendChild(scriptDuplicadas);
+const scriptDuplicadas = ywCargarScript("js/duplicadas.js?v=2");
 
 // Cadena dependiente: géneros -> AniList -> recomendaciones extra.
 const scriptGeneros = document.createElement("script");
@@ -135,6 +101,4 @@ document.head.appendChild(scriptGeneros);
   }
 })();
 // Interfaz de instalación.
-const scriptInstalar = document.createElement("script");
-scriptInstalar.src = "js/instalar.js?v=6";
-document.head.appendChild(scriptInstalar);
+const scriptInstalar = ywCargarScript("js/instalar.js?v=6");
