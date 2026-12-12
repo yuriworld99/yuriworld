@@ -120,3 +120,11 @@
 .bib-cuadricula .ex-portada { width: 100%; height: auto; aspect-ratio: 2/3; object-fit: cover; }
 .bib-cuadricula .ex-info { min-width: 0; overflow-wrap: anywhere; }
 .bib-cuadricula .ex-vacio { grid-column: 1/-1; }
+
+.bib-personal { min-width: 0; border-bottom: 1px solid var(--borde-medio); }
+.bib-personal details { padding: 10px; color: var(--violeta-texto); overflow-wrap: anywhere; }
+.bib-personal summary { cursor: pointer; font-size: .85rem; }
+.bib-personal textarea, .bib-personal select { display: block; box-sizing: border-box; width: 100%; margin: 8px 0; padding: 8px; border: 1px solid var(--borde-medio); border-radius: 8px; background: var(--superficie); color: var(--violeta-texto); font: inherit; }
+.bib-personal textarea { min-height: 90px; resize: vertical; }
+.bib-personal .bib-btn { max-width: 100%; white-space: normal; }
+.bib-cuadricula .bib-personal { border: 1px solid var(--borde-medio); border-radius: 12px; }
