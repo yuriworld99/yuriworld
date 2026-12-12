@@ -671,7 +671,15 @@ const assert=require('node:assert/strict');
     let state='',head=false;
     return {select(fields,opts){head=!!opts?.head;return this;},eq(k,v){state=v;return this;},order(){return this;},
      async maybeSingle(){return {data:mode==='user'?null:{user_id:'u'},error:mode==='permissionError'?{}:null};},
-     async limit(){if(state==='revisada')await new Promise(r=>setTimeout(r,150));return {data:[],error:mode==='listError'?{}:null};},
+     async limit(){
+      if(mode==='race'){
+       const s=state;
+       if(s==='revisada')await new Promise(r=>{window.releaseOld=r;});
+       return {data:[{id:s,tipo:'perfil',objeto_id:s,motivo:'otro',detalle:'Resultado '+s,estado:s,created_at:'2026-01-01',denunciante_id:'u'}]};
+      }
+      if(state==='revisada')await new Promise(r=>setTimeout(r,150));return {data:[],error:mode==='listError'?{}:null};
+     },
+     async in(k,ids){return {data:ids.map(id=>({id,username:id}))};},
      then(resolve){resolve({count:state==='pendiente'?3:state==='revisada'?2:0,error:mode==='countError'?{}:null});}
     };
    }};
@@ -715,6 +723,21 @@ const assert=require('node:assert/strict');
  await admin.locator('#conteo-pendiente').filter({hasText:'—'}).waitFor();
  await abrirAdmin('listError');
  await admin.locator('#lista-denuncias').filter({hasText:'No se pudieron cargar'}).waitFor();
+ await abrirAdmin('race');
+ await admin.locator('.den-detalle').filter({hasText:'Resultado pendiente'}).waitFor();
+ await admin.locator('[data-estado="revisada"]').click();
+ await admin.waitForFunction(()=>typeof window.releaseOld==='function');
+ await admin.locator('[data-estado="descartada"]').click();
+ await admin.locator('.den-detalle').filter({hasText:'Resultado descartada'}).waitFor();
+ await admin.evaluate(()=>{releaseOld();window.releaseOld=null;});
+ await admin.waitForTimeout(100);
+ assert.equal(await admin.locator('.den-detalle').textContent(),'Resultado descartada');
+ await admin.locator('[data-estado="revisada"]').click();
+ await admin.waitForFunction(()=>typeof window.releaseOld==='function');
+ await admin.evaluate(()=>{changeAdminSession('SIGNED_OUT',null);releaseOld();});
+ await admin.waitForTimeout(100);
+ assert.equal(await admin.locator('#contenido-admin').isVisible(),false);
+ assert.equal(await admin.locator('#lista-denuncias').textContent(),'');
  await admin.close();
  console.log('Admin access, session, navigation, counters, errors and responsive checks passed');
  const visual=await browser.newPage();
