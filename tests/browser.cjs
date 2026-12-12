@@ -672,6 +672,7 @@ const assert=require('node:assert/strict');
     return {select(fields,opts){head=!!opts?.head;return this;},eq(k,v){if(k==='estado')state=v;else filters[k]=v;return this;},ilike(k,v){filters.search=v.slice(1,-1);return this;},gte(k,v){filters.from=v;return this;},lt(k,v){filters.to=v;return this;},order(k,o){ascending=o.ascending;return this;},update(){return this;},
      async maybeSingle(){return {data:mode==='user'?null:{user_id:'u'},error:mode==='permissionError'?{}:null};},
      async range(start,end){
+      if(mode==='groups')return {data:[{tipo:'perfil',objeto_id:'same',motivo:'otro',denunciante_id:'a'},{tipo:'perfil',objeto_id:'same',motivo:'otro',denunciante_id:'b'},{tipo:'perfil',objeto_id:'same',motivo:'otro',denunciante_id:'c'},{tipo:'perfil',objeto_id:'same',motivo:'otro',denunciante_id:'c'},{tipo:'comentario',objeto_id:'same',motivo:'acoso',denunciante_id:'a'},{tipo:'perfil',objeto_id:'other',motivo:'spam',denunciante_id:'a'}].map((r,i)=>({...r,id:String(i),detalle:'Grupo '+i,estado:state,created_at:'2026-01-01'})).slice(start,end+1)};
       if(mode.startsWith('volume:')){
        window.volumeRanges.push([start,end]);
        if(window.volumePause){window.volumePause=false;await new Promise(r=>window.releaseVolume=r);}
@@ -825,6 +826,18 @@ const assert=require('node:assert/strict');
  await admin.getByRole('button',{name:'Buscar y filtrar'}).click();
  await admin.waitForFunction(()=>document.querySelector('.den-detalle')?.textContent==='Fila 102'&&document.querySelectorAll('.denuncia').length===1);
  assert.equal(await admin.getByText('Fechas: '+await admin.evaluate(()=>Intl.DateTimeFormat().resolvedOptions().timeZone),{exact:true}).count(),1);
+ await abrirAdmin('groups');
+ await admin.waitForFunction(()=>document.querySelectorAll('.denuncia').length===6);
+ await admin.getByLabel('Agrupar página por contenido').check();
+ await admin.waitForFunction(()=>document.querySelectorAll('.den-grupo').length===3);
+ const summaries=await admin.locator('.den-grupo summary').allTextContents();
+ assert.match(summaries[0],/Comentario.*Alta/);
+ assert.match(summaries[1],/Perfil.*4 denuncias.*3 denunciantes.*Media/);
+ assert.match(summaries[2],/Normal/);
+ await admin.locator('.den-grupo summary').nth(1).click();
+ assert.equal(await admin.locator('.den-grupo').nth(1).locator('.denuncia:visible').count(),4);
+ await admin.getByLabel('Agrupar página por contenido').uncheck();
+ await admin.waitForFunction(()=>document.querySelectorAll('.den-grupo').length===0&&document.querySelectorAll('.denuncia').length===6);
  await abrirAdmin('mixed');
  await admin.locator('.den-detalle').filter({hasText:'Caso 0'}).waitFor();
  for(const [scope,term,id] of [['contenido','Publicacion especial',0],['contenido','Comentario especial',1],['contenido','Recomendacion especial',2],['usuarios','Denunciante especial',3]]){
