@@ -7,6 +7,8 @@
 
   const { pestanas: PESTANAS, etiquetas: ETIQUETAS, filtrar } = window.YW_BIBLIOTECA;
 
+  const extras={en_pausa:"En pausa",releyendo:"Releyendo",en_espera:"En espera",por_comenzar:"Por comenzar"};
+  const estadoValido=v=>v===undefined||v===""||Object.hasOwn(extras,v);
   let filas = [];
   let activa = "todas";
   let esMia = false;
@@ -31,7 +33,7 @@
 
   // Si volvés con "atrás", la lista (Leyendo, Completadas…) queda como estaba.
   const memoria = window.YW_MEMORIA ? window.YW_MEMORIA.leer("biblioteca_" + id) : null;
-  if (memoria && PESTANAS.some(function (par) { return par[0] === memoria.activa; })) {
+  if (memoria && (PESTANAS.some(function (par) { return par[0] === memoria.activa; }) || (id===miId && Object.hasOwn(extras,memoria.activa)))) {
     activa = memoria.activa;
   }
 
@@ -73,7 +75,7 @@
   let personales = Object.create(null);
   if(esMia) try {
     const guardado=JSON.parse(localStorage.getItem(clavePersonal)||"{}");
-    for(const [k,v] of Object.entries(guardado)) if(v && typeof v.nota==="string" && v.nota.length<=2000 && Number.isInteger(v.puntuacion) && v.puntuacion>=0 && v.puntuacion<=10) personales[k]=v;
+    for(const [k,v] of Object.entries(guardado)) if(v && typeof v.nota==="string" && v.nota.length<=2000 && Number.isInteger(v.puntuacion) && v.puntuacion>=0 && v.puntuacion<=10 && estadoValido(v.estado)) personales[k]=v;
   } catch(e) {}
   function guardarPersonal(nuevo){
     try {localStorage.setItem(clavePersonal,JSON.stringify(nuevo));personales=nuevo;return true;}
@@ -125,7 +127,7 @@
       const url=URL.createObjectURL(new Blob([JSON.stringify(copia,null,2)],{type:"application/json"}));
       const a=document.createElement("a");a.href=url;a.download="yuriworld-biblioteca-"+new Date().toISOString().slice(0,10)+".json";
       document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
-      estado.textContent="Copia preparada. Contiene notas y puntuaciones privadas, sin cifrar.";
+      estado.textContent="Copia preparada. Contiene notas, puntuaciones y estados locales privados, sin cifrar.";
     });
     importar.addEventListener("click",()=>archivo.click());
     archivo.addEventListener("change",async()=>{
@@ -140,9 +142,9 @@
         const nuevo=Object.assign(Object.create(null),personales);
         let conflictos=0;
         for(const [k,v] of entradas){
-          if(!/^[a-zA-Z0-9_-]{1,128}$/.test(k)||!v||typeof v.nota!=="string"||v.nota.length>2000||!Number.isInteger(v.puntuacion)||v.puntuacion<0||v.puntuacion>10)throw new Error("Datos personales inválidos.");
-          if(Object.hasOwn(personales,k)&&(personales[k].nota!==v.nota||personales[k].puntuacion!==v.puntuacion))conflictos++;
-          nuevo[k]={nota:v.nota,puntuacion:v.puntuacion};
+          if(!/^[a-zA-Z0-9_-]{1,128}$/.test(k)||!v||typeof v.nota!=="string"||v.nota.length>2000||!Number.isInteger(v.puntuacion)||v.puntuacion<0||v.puntuacion>10||!estadoValido(v.estado))throw new Error("Datos personales inválidos.");
+          if(Object.hasOwn(personales,k)&&(personales[k].nota!==v.nota||personales[k].puntuacion!==v.puntuacion||(personales[k].estado||"")!==(v.estado||"")))conflictos++;
+          nuevo[k]={nota:v.nota,puntuacion:v.puntuacion,...(v.estado?{estado:v.estado}:{})};
         }
         if(!confirm("Importar "+entradas.length+" registros locales. Se reemplazarán "+conflictos+" registros diferentes. Los demás se conservarán. Los cambios sin guardar se perderán.")){estado.textContent="Importación cancelada.";return;}
         if(!guardarPersonal(nuevo)){estado.textContent="No se pudo recuperar la copia.";return;}
@@ -157,7 +159,7 @@
   const normalizar = valor => String(valor || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   function buscarFilas(estado) {
     const palabras = normalizar(buscar.value).trim().split(/\s+/);
-    return filtrar(filas, estado).filter(fila => {
+    return filas.filter(fila => estado==="todas" || (esMia && personales[String(fila.recomendaciones.id)]?.estado || fila.estado)===estado).filter(fila => {
       const rec = fila.recomendaciones;
       const texto = normalizar(rec.titulo + " " + (rec.autor || ""));
       return palabras.every(palabra => texto.includes(palabra));
@@ -193,7 +195,8 @@
 
     const etiqueta = document.createElement("span");
     etiqueta.className = "bib-etiqueta " + fila.estado;
-    etiqueta.textContent = ETIQUETAS[fila.estado] || fila.estado;
+    const local=esMia && personales[String(rec.id)]?.estado;
+    etiqueta.textContent = local ? extras[local]+" (local)" : ETIQUETAS[fila.estado] || fila.estado;
 
     info.appendChild(nombre);
     info.appendChild(autor);
@@ -214,21 +217,27 @@
     puntuacion.setAttribute("aria-label","Puntuación de "+rec.titulo);
     for(let n=0;n<=10;n++) puntuacion.add(new Option(n?String(n)+"/10":"Sin puntuación",String(n)));
     puntuacion.value=String(previo.puntuacion);
+    const estadoLocal=document.createElement("select");
+    estadoLocal.setAttribute("aria-label","Estado local de "+rec.titulo);
+    estadoLocal.add(new Option("Usar estado sincronizado",""));
+    for(const [k,v] of Object.entries(extras)) estadoLocal.add(new Option(v+" (local)",k));
+    estadoLocal.value=previo.estado||"";
     const guardar=document.createElement("button");
     guardar.type="button";guardar.className="bib-btn";guardar.textContent="Guardar datos personales";
     guardar.addEventListener("click",()=>{
       const nuevo=Object.assign(Object.create(null),personales);
-      nuevo[String(rec.id)]={nota:nota.value,puntuacion:Number(puntuacion.value)};
-      if(guardarPersonal(nuevo)) resumen.textContent="Datos personales (locales)"+(Number(puntuacion.value)?" · "+puntuacion.value+"/10":"")+" · Guardado";
+      nuevo[String(rec.id)]={nota:nota.value,puntuacion:Number(puntuacion.value),...(estadoLocal.value?{estado:estadoLocal.value}:{})};
+      if(guardarPersonal(nuevo) && (previo.estado||"")!==estadoLocal.value){pintar();return;}
+      if(personales===nuevo) resumen.textContent="Datos personales (locales)"+(Number(puntuacion.value)?" · "+puntuacion.value+"/10":"")+" · Guardado";
     });
-    detalle.append(resumen,nota,puntuacion,guardar);
+    detalle.append(resumen,nota,puntuacion,estadoLocal,guardar);
     tarjeta.append(enlace,detalle);
     return tarjeta;
   }
 
   function pintarPestanas() {
     nav.replaceChildren();
-    PESTANAS.forEach(function (par) {
+    (esMia?PESTANAS.concat(Object.entries(extras)):PESTANAS).forEach(function (par) {
       const boton = document.createElement("button");
       boton.type = "button";
       boton.className = "bib-btn" + (par[0] === activa ? " activo" : "");
