@@ -7,6 +7,7 @@
 
   const { pestanas: PESTANAS, etiquetas: ETIQUETAS, filtrar } = window.YW_BIBLIOTECA;
 
+  const favoritoValido=v=>v===undefined||typeof v==="boolean";
   const extras={en_pausa:"En pausa",releyendo:"Releyendo",en_espera:"En espera",por_comenzar:"Por comenzar"};
   const estadoValido=v=>v===undefined||v===""||Object.hasOwn(extras,v);
   const unidades={capitulos:"Capítulos",tomos:"Tomos",episodios:"Episodios"};
@@ -40,7 +41,7 @@
 
   // Si volvés con "atrás", la lista (Leyendo, Completadas…) queda como estaba.
   const memoria = window.YW_MEMORIA ? window.YW_MEMORIA.leer("biblioteca_" + id) : null;
-  if (memoria && (PESTANAS.some(function (par) { return par[0] === memoria.activa; }) || (id===miId && Object.hasOwn(extras,memoria.activa)))) {
+  if (memoria && (PESTANAS.some(function (par) { return par[0] === memoria.activa; }) || (id===miId && (memoria.activa==="favoritos"||Object.hasOwn(extras,memoria.activa))))) {
     activa = memoria.activa;
   }
 
@@ -82,7 +83,7 @@
   let personales = Object.create(null);
   if(esMia) try {
     const guardado=JSON.parse(localStorage.getItem(clavePersonal)||"{}");
-    for(const [k,v] of Object.entries(guardado)) if(v && typeof v.nota==="string" && v.nota.length<=2000 && Number.isInteger(v.puntuacion) && v.puntuacion>=0 && v.puntuacion<=10 && estadoValido(v.estado) && progresoValido(v.progreso) && seguimientoValido(v.seguimiento)) personales[k]=v;
+    for(const [k,v] of Object.entries(guardado)) if(v && typeof v.nota==="string" && v.nota.length<=2000 && Number.isInteger(v.puntuacion) && v.puntuacion>=0 && v.puntuacion<=10 && estadoValido(v.estado) && progresoValido(v.progreso) && seguimientoValido(v.seguimiento) && favoritoValido(v.favorito)) personales[k]=v;
   } catch(e) {}
   function guardarPersonal(nuevo){
     try {localStorage.setItem(clavePersonal,JSON.stringify(nuevo));personales=nuevo;return true;}
@@ -149,9 +150,9 @@
         const nuevo=Object.assign(Object.create(null),personales);
         let conflictos=0;
         for(const [k,v] of entradas){
-          if(!/^[a-zA-Z0-9_-]{1,128}$/.test(k)||!v||typeof v.nota!=="string"||v.nota.length>2000||!Number.isInteger(v.puntuacion)||v.puntuacion<0||v.puntuacion>10||!estadoValido(v.estado)||!progresoValido(v.progreso)||!seguimientoValido(v.seguimiento))throw new Error("Datos personales inválidos.");
-          if(Object.hasOwn(personales,k)&&(personales[k].nota!==v.nota||personales[k].puntuacion!==v.puntuacion||(personales[k].estado||"")!==(v.estado||"")||JSON.stringify(personales[k].progreso)!==JSON.stringify(v.progreso)||JSON.stringify(personales[k].seguimiento)!==JSON.stringify(v.seguimiento)))conflictos++;
-          nuevo[k]={nota:v.nota,puntuacion:v.puntuacion,...(v.estado?{estado:v.estado}:{}),...(v.progreso?{progreso:{unidad:v.progreso.unidad,actual:v.progreso.actual,total:v.progreso.total}}:{}),...(v.seguimiento?{seguimiento:v.seguimiento}:{})};
+          if(!/^[a-zA-Z0-9_-]{1,128}$/.test(k)||!v||typeof v.nota!=="string"||v.nota.length>2000||!Number.isInteger(v.puntuacion)||v.puntuacion<0||v.puntuacion>10||!estadoValido(v.estado)||!progresoValido(v.progreso)||!seguimientoValido(v.seguimiento)||!favoritoValido(v.favorito))throw new Error("Datos personales inválidos.");
+          if(Object.hasOwn(personales,k)&&(personales[k].nota!==v.nota||personales[k].puntuacion!==v.puntuacion||(personales[k].estado||"")!==(v.estado||"")||JSON.stringify(personales[k].progreso)!==JSON.stringify(v.progreso)||JSON.stringify(personales[k].seguimiento)!==JSON.stringify(v.seguimiento)||!!personales[k].favorito!==!!v.favorito))conflictos++;
+          nuevo[k]={nota:v.nota,puntuacion:v.puntuacion,...(v.estado?{estado:v.estado}:{}),...(v.progreso?{progreso:{unidad:v.progreso.unidad,actual:v.progreso.actual,total:v.progreso.total}}:{}),...(v.seguimiento?{seguimiento:v.seguimiento}:{}),...(v.favorito?{favorito:true}:{})};
         }
         if(!confirm("Importar "+entradas.length+" registros locales. Se reemplazarán "+conflictos+" registros diferentes. Los demás se conservarán. Los cambios sin guardar se perderán.")){estado.textContent="Importación cancelada.";return;}
         if(!guardarPersonal(nuevo)){estado.textContent="No se pudo recuperar la copia.";return;}
@@ -166,7 +167,7 @@
   const normalizar = valor => String(valor || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   function buscarFilas(estado) {
     const palabras = normalizar(buscar.value).trim().split(/\s+/);
-    return filas.filter(fila => estado==="todas" || (esMia && personales[String(fila.recomendaciones.id)]?.estado || fila.estado)===estado).filter(fila => {
+    return filas.filter(fila => estado==="todas" || (estado==="favoritos" ? esMia && personales[String(fila.recomendaciones.id)]?.favorito : (esMia && personales[String(fila.recomendaciones.id)]?.estado || fila.estado)===estado)).filter(fila => {
       const rec = fila.recomendaciones;
       const texto = normalizar(rec.titulo + " " + (rec.autor || ""));
       return palabras.every(palabra => texto.includes(palabra));
@@ -329,20 +330,31 @@
       if(!seguimientoValido(siguiente)){alert("Revisá las fechas y cantidades del seguimiento.");return;}
       const incluirSeguimiento=JSON.stringify(siguiente)!==JSON.stringify(seguimientoVacio());
       const incluirProgreso=previo.progreso||progreso.actual||progreso.total||progreso.unidad!=="capitulos";
-      nuevo[String(rec.id)]={nota:nota.value,puntuacion:Number(puntuacion.value),...(estadoLocal.value?{estado:estadoLocal.value}:{}),...(incluirProgreso?{progreso}:{}),...(incluirSeguimiento?{seguimiento:siguiente}:{})};
+      nuevo[String(rec.id)]={nota:nota.value,puntuacion:Number(puntuacion.value),...(estadoLocal.value?{estado:estadoLocal.value}:{}),...(incluirProgreso?{progreso}:{}),...(incluirSeguimiento?{seguimiento:siguiente}:{}),...(personales[String(rec.id)]?.favorito?{favorito:true}:{})};
       if(guardarPersonal(nuevo) && (previo.estado||"")!==estadoLocal.value){pintar();return;}
       if(personales===nuevo){avanzado=siguiente;mostrarRegistro();}
       if(personales===nuevo) mostrarAvance(nuevo[String(rec.id)].progreso);
       if(personales===nuevo) resumen.textContent="Datos personales (locales)"+(Number(puntuacion.value)?" · "+puntuacion.value+"/10":"")+" · Guardado";
     });
     detalle.append(resumen,nota,puntuacion,estadoLocal,avance,unidad,actual,total,seguimiento,guardar);
-    tarjeta.append(enlace,detalle);
+    const favorito=document.createElement("button");
+    favorito.type="button";favorito.className="bib-btn";
+    function mostrarFavorito(){const marcado=!!personales[String(rec.id)]?.favorito;favorito.textContent=marcado?"★ Quitar de favoritos":"☆ Añadir a favoritos";favorito.setAttribute("aria-pressed",String(marcado));favorito.setAttribute("aria-label",(marcado?"Quitar de favoritos: ":"Añadir a favoritos: ")+rec.titulo);}
+    mostrarFavorito();
+    favorito.addEventListener("click",()=>{
+      const nuevo=Object.assign(Object.create(null),personales);
+      const registro={...(personales[String(rec.id)]||{nota:"",puntuacion:0})};
+      if(registro.favorito)delete registro.favorito;else registro.favorito=true;
+      nuevo[String(rec.id)]=registro;
+      if(guardarPersonal(nuevo)){if(activa==="favoritos")pintar();else{mostrarFavorito();pintarPestanas();}}
+    });
+    tarjeta.append(enlace,favorito,detalle);
     return tarjeta;
   }
 
   function pintarPestanas() {
     nav.replaceChildren();
-    (esMia?PESTANAS.concat(Object.entries(extras)):PESTANAS).forEach(function (par) {
+    (esMia?PESTANAS.concat(Object.entries(extras),[["favoritos","Favoritos"]]):PESTANAS).forEach(function (par) {
       const boton = document.createElement("button");
       boton.type = "button";
       boton.className = "bib-btn" + (par[0] === activa ? " activo" : "");
