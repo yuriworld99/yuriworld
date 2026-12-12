@@ -386,6 +386,35 @@ const assert=require('node:assert/strict');
  await bib.addScriptTag({path:'js/biblioteca.js'});
  await bib.getByText('Prueba de orden (3)',{exact:true}).click();
  assert.deepEqual(await bib.locator('details').filter({has:bib.getByText('Prueba de orden (3)',{exact:true})}).locator('a').allTextContents(),['Orden 3','Orden 1','Orden 2']);
+
+ const emptyCollection={id:'empty-test',nombre:'Vacía prueba',descripcion:'Descripción única',obras:[],etiquetas:['Etiqueta única']};
+ const updatedCollection={...cb.colecciones[0],portada:'1'};
+ bib.once('dialog',d=>d.accept());
+ await uploadCollection({...cb,colecciones:[emptyCollection,updatedCollection]});
+ await bib.getByText('Colecciones recuperadas.',{exact:true}).waitFor();
+ const merged=await bib.evaluate(()=>JSON.parse(localStorage.getItem('yw_colecciones_v1:u')));
+ assert.equal(merged.length,2);
+ assert.equal(merged.find(c=>c.id===updatedCollection.id).portada,'1');
+ for(const [filter,visible,hidden] of [['sin','Vacía prueba (0)','Prueba de orden (3)'],['con','Prueba de orden (3)','Vacía prueba (0)'],['portada','Prueba de orden (3)','Vacía prueba (0)'],['destacadas','Prueba de orden (3)','Vacía prueba (0)']]){
+   await bib.getByLabel('Filtrar colecciones').selectOption(filter);
+   await bib.getByText(visible,{exact:true}).waitFor();
+   assert.equal(await bib.getByText(hidden,{exact:true}).count(),0);
+ }
+ await bib.getByLabel('Filtrar colecciones').selectOption('');
+ await bib.getByLabel('Buscar colecciones',{exact:true}).fill('Etiqueta única');
+ await bib.getByText('Vacía prueba (0)',{exact:true}).waitFor();
+ assert.equal(await bib.getByText('Prueba de orden (3)',{exact:true}).count(),0);
+ await bib.evaluate(()=>{const k='yw_colecciones_v1:u',x=JSON.parse(localStorage.getItem(k));x.push({...x[0],id:'bad-tags',etiquetas:123},x[0]);localStorage.setItem(k,JSON.stringify(x));});
+ const damagedRaw=await bib.evaluate(()=>localStorage.getItem('yw_colecciones_v1:u'));
+ await bib.reload();
+ await bib.setContent('<h1 id="bib-titulo"></h1><p id="bib-sub"></p><nav id="bib-estados"></nav><section id="bib-lista"></section><a id="bib-volver"></a>');
+ await bib.evaluate(()=>{window.supabaseClient={auth:{async getSession(){return {data:{session:{user:{id:'u'}}}};}},from(){return {select(){return this;},eq(){return this;},order(){return this;},async maybeSingle(){return {data:{username:'test'}};},async range(){return {data:[1,2,3].map(id=>({recomendacion_id:id,estado:'completada',recomendaciones:{id,titulo:'Orden '+id,autor:'Test',portada_url:'data:,'}}))};}};}};});
+ await bib.addScriptTag({path:'js/biblioteca-core.js'});
+ await bib.addScriptTag({path:'js/biblioteca.js'});
+ await bib.getByText('Se omitieron datos locales inválidos. El original se conserva hasta guardar cambios.',{exact:true}).waitFor();
+ assert.equal(await bib.getByText('Prueba de orden (3)',{exact:true}).count(),1);
+ assert.equal(await bib.getByText('Vacía prueba (0)',{exact:true}).count(),1);
+ assert.equal(await bib.evaluate(()=>localStorage.getItem('yw_colecciones_v1:u')),damagedRaw);
  await bib.goto('https://library.test/?id=otro');
  await bib.setContent('<h1 id="bib-titulo"></h1><p id="bib-sub"></p><nav id="bib-estados"></nav><section id="bib-lista"></section><a id="bib-volver"></a>');
  await bib.evaluate(()=>{window.supabaseClient={auth:{async getSession(){return {data:{session:{user:{id:'u'}}}};}},from(){return {select(){return this;},eq(){return this;},order(){return this;},async maybeSingle(){return {data:{username:'otro'}};},async range(){return {data:[{recomendacion_id:520,estado:'completada',recomendaciones:{id:520,titulo:'Última obra',autor:'Ángela',portada_url:'data:,'}}]};}};}};});
