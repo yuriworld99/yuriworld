@@ -687,7 +687,7 @@ const assert=require('node:assert/strict');
       }
       if(state==='revisada')await new Promise(r=>setTimeout(r,150));return {data:[],error:mode==='listError'?{}:null};
      },
-     async in(k,ids){return {data:ids.map(id=>({id,username:id}))};},
+     async in(k,ids){return {data:ids.map(id=>({id,username:mode==='pagination'&&id==='102'?'Shion':id,descripcion:mode==='pagination'&&id==='102'?'Contenido especial':''}))};},
      then(resolve){
       if(mode==='countRace'&&head&&state==='pendiente'){
        if(++window.countCalls===1){window.releaseCount=()=>resolve({count:99});return;}
@@ -804,6 +804,17 @@ const assert=require('node:assert/strict');
  await admin.getByLabel('Hasta',{exact:true}).fill('2026-01-01');
  await admin.getByRole('button',{name:'Buscar y filtrar'}).click();
  await admin.locator('#lista-denuncias').filter({hasText:'intervalo de fechas no es válido'}).waitFor();
+ await admin.getByRole('button',{name:'Limpiar filtros'}).click();
+ await admin.waitForFunction(()=>document.querySelectorAll('.denuncia').length===50);
+ await admin.getByLabel('Buscar en').selectOption('usuarios');
+ await admin.getByLabel('Buscar denuncias').fill('@SHION');
+ await admin.getByRole('button',{name:'Buscar y filtrar'}).click();
+ await admin.waitForFunction(()=>document.querySelector('.den-detalle')?.textContent==='Fila 102'&&document.querySelectorAll('.denuncia').length===1);
+ await admin.getByLabel('Buscar en').selectOption('contenido');
+ await admin.getByLabel('Buscar denuncias').fill('contenido especial');
+ await admin.getByRole('button',{name:'Buscar y filtrar'}).click();
+ await admin.waitForFunction(()=>document.querySelector('.den-detalle')?.textContent==='Fila 102'&&document.querySelectorAll('.denuncia').length===1);
+ assert.equal(await admin.getByText('Fechas: '+await admin.evaluate(()=>Intl.DateTimeFormat().resolvedOptions().timeZone),{exact:true}).count(),1);
  await admin.close();
  console.log('Admin access, session, navigation, counters, errors and responsive checks passed');
  const visual=await browser.newPage();
