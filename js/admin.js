@@ -99,9 +99,42 @@
   const previoCatalogo=crearBoton("Página anterior del catálogo","",()=>{if(paginaCatalogo>0){paginaCatalogo--;cargarCatalogo();}});
   const proximoCatalogo=crearBoton("Página siguiente del catálogo","",()=>{if((paginaCatalogo+1)*50<totalCatalogo){paginaCatalogo++;cargarCatalogo();}});
   barraCatalogo.append(vistaLista,vistaCuadricula,previoCatalogo,proximoCatalogo);
-  catalogo.append(barraCatalogo,indicadorCatalogo,obrasCatalogo,fichaCatalogo);
-  function cerrarFichaCatalogo(){fichaCatalogo.hidden=true;fichaCatalogo.replaceChildren();obrasCatalogo.hidden=false;barraCatalogo.hidden=false;indicadorCatalogo.hidden=false;}
-  function cerrarCatalogo(){turnoCatalogo++;catalogo.hidden=true;catalogo.removeAttribute("aria-busy");estadoCatalogo.textContent="";recargarCatalogo.disabled=false;obrasCatalogo.replaceChildren();indicadorCatalogo.textContent="";cerrarFichaCatalogo();paginaCatalogo=0;totalCatalogo=0;}
+  const filtrosCatalogo=document.createElement("form");filtrosCatalogo.className="admin-secciones";
+  function campoCatalogo(nombre){const label=document.createElement("label");label.textContent=nombre+" ";const input=document.createElement("input");input.type="text";input.maxLength=120;label.append(input);filtrosCatalogo.append(label);return input;}
+  function selectorCatalogo(nombre,opciones){const label=document.createElement("label");label.textContent=nombre+" ";const s=document.createElement("select");for(const [v,t] of opciones){const o=document.createElement("option");o.value=v;o.textContent=t;s.append(o);}label.append(s);filtrosCatalogo.append(label);return s;}
+  const alcanceCatalogo=selectorCatalogo("Buscar obras por",[["titulo","Título"],["autor","Autor/a"],["id","Identificador exacto"]]);
+  const textoBusquedaCatalogo=campoCatalogo("Buscar obras");
+  const seccionCatalogo=campoCatalogo("Sección exacta");
+  const generoCatalogo=campoCatalogo("Género exacto");
+  const edadCatalogo=selectorCatalogo("Clasificación por edad",[["","Todas"],["false","General"],["true","18+"],["null","Sin información"]]);
+  const ordenCatalogo=selectorCatalogo("Orden del catálogo",[["id","Identificador"],["az","Título A–Z"],["za","Título Z–A"],["recientes","Más recientes"],["antiguas","Más antiguas"]]);
+  let filtrosAplicadosCatalogo={};
+  const aplicarCatalogo=crearBoton("Aplicar filtros del catálogo","",()=>aplicarFiltrosCatalogo());
+  const limpiarFiltrosCatalogo=crearBoton("Limpiar filtros del catálogo","",()=>{filtrosCatalogo.reset();aplicarFiltrosCatalogo();});
+  filtrosCatalogo.append(aplicarCatalogo,limpiarFiltrosCatalogo);
+  filtrosCatalogo.addEventListener("submit",e=>{e.preventDefault();aplicarFiltrosCatalogo();});
+  function aplicarFiltrosCatalogo(){
+    if(!autorizado||catalogo.hidden)return;
+    filtrosAplicadosCatalogo={campo:alcanceCatalogo.value,texto:textoBusquedaCatalogo.value.trim(),seccion:seccionCatalogo.value.trim(),genero:generoCatalogo.value.trim(),edad:edadCatalogo.value,orden:ordenCatalogo.value};
+    paginaCatalogo=0;cargarCatalogo();
+  }
+  function consultaCatalogo(q){
+    const f=filtrosAplicadosCatalogo;
+    if(f.texto){if(f.campo==="id")q=q.eq("id",f.texto);else q=q.ilike(f.campo,"%"+f.texto.replace(/[\\%_]/g,m=>"\\"+m)+"%");}
+    if(f.seccion)q=q.eq("seccion",f.seccion);
+    if(f.genero)q=q.contains("generos",[f.genero]);
+    if(f.edad==="null")q=q.is("es_18",null);else if(f.edad)q=q.eq("es_18",f.edad==="true");
+    return q;
+  }
+  function ordenarCatalogo(q){
+    const o=filtrosAplicadosCatalogo.orden;
+    if(o==="az"||o==="za")q=q.order("titulo",{ascending:o==="az",nullsFirst:false});
+    if(o==="recientes"||o==="antiguas")q=q.order("created_at",{ascending:o==="antiguas",nullsFirst:false});
+    return q.order("id",{ascending:true});
+  }
+  catalogo.append(filtrosCatalogo,barraCatalogo,indicadorCatalogo,obrasCatalogo,fichaCatalogo);
+  function cerrarFichaCatalogo(){fichaCatalogo.hidden=true;fichaCatalogo.replaceChildren();obrasCatalogo.hidden=false;filtrosCatalogo.hidden=false;barraCatalogo.hidden=false;indicadorCatalogo.hidden=false;}
+  function cerrarCatalogo(){turnoCatalogo++;catalogo.hidden=true;catalogo.removeAttribute("aria-busy");estadoCatalogo.textContent="";recargarCatalogo.disabled=false;obrasCatalogo.replaceChildren();indicadorCatalogo.textContent="";cerrarFichaCatalogo();paginaCatalogo=0;totalCatalogo=0;filtrosCatalogo.reset();filtrosAplicadosCatalogo={};}
   limpiarCatalogoSesion=cerrarCatalogo;
   function abrirCatalogo(){
     if(!autorizado)return;
@@ -122,7 +155,7 @@
     fichaCatalogo.replaceChildren();const h=document.createElement("h3");h.textContent=textoCatalogo(obra.titulo);
     const volver=crearBoton("Volver al listado","",()=>{cerrarFichaCatalogo();boton.focus();});
     fichaCatalogo.append(h,portadaCatalogo(obra),crearParrafo("","ID: "+String(obra.id)),crearParrafo("","Autor/a: "+textoCatalogo(obra.autor)),crearParrafo("","Géneros: "+generosCatalogo(obra.generos)),crearParrafo("","Sinopsis: "+textoCatalogo(obra.sinopsis)),crearParrafo("","Sección: "+textoCatalogo(obra.seccion)),crearParrafo("","Clasificación: "+(obra.es_18===true?"18+":obra.es_18===false?"General":"Sin información")),crearParrafo("","Fecha de creación: "+textoCatalogo(obra.created_at)),volver);
-    obrasCatalogo.hidden=true;barraCatalogo.hidden=true;indicadorCatalogo.hidden=true;fichaCatalogo.hidden=false;volver.focus();
+    obrasCatalogo.hidden=true;filtrosCatalogo.hidden=true;barraCatalogo.hidden=true;indicadorCatalogo.hidden=true;fichaCatalogo.hidden=false;volver.focus();
   }
   function renderObrasCatalogo(filas){
     obrasCatalogo.replaceChildren();
@@ -137,18 +170,18 @@
     const turno=++turnoCatalogo;cerrarFichaCatalogo();obrasCatalogo.replaceChildren();indicadorCatalogo.textContent="";catalogo.setAttribute("aria-busy","true");recargarCatalogo.disabled=previoCatalogo.disabled=proximoCatalogo.disabled=true;estadoCatalogo.textContent="Cargando catálogo...";
     const vigente=()=>turno===turnoCatalogo&&autorizado&&!catalogo.hidden;
     try{
-      const {count,error}=await supabaseClient.from("recomendaciones").select("id",{count:"exact",head:true});
+      const {count,error}=await consultaCatalogo(supabaseClient.from("recomendaciones").select("id",{count:"exact",head:true}));
       if(!vigente())return;
       if(error||!Number.isSafeInteger(count)||count<0)throw Error("Conteo no disponible");
       totalCatalogo=count;paginaCatalogo=Math.min(paginaCatalogo,Math.max(0,Math.ceil(count/50)-1));
       if(count){
-        const {data,error}=await supabaseClient.from("recomendaciones").select("id,titulo,autor,generos,portada_url,sinopsis,seccion,es_18,created_at").order("id",{ascending:true}).range(paginaCatalogo*50,paginaCatalogo*50+49);
+        const {data,error}=await ordenarCatalogo(consultaCatalogo(supabaseClient.from("recomendaciones").select("id,titulo,autor,generos,portada_url,sinopsis,seccion,es_18,created_at"))).range(paginaCatalogo*50,paginaCatalogo*50+49);
         if(!vigente())return;
         if(error||!Array.isArray(data)||data.length>50||data.some(x=>!x||x.id==null))throw Error("Listado no disponible");
         renderObrasCatalogo(data);
         indicadorCatalogo.textContent="Página "+(paginaCatalogo+1)+" de "+Math.ceil(count/50);
       }
-      estadoCatalogo.textContent=count===0?"El catálogo está vacío.":count+" obras registradas.";
+      estadoCatalogo.textContent=count===0?(Object.values(filtrosAplicadosCatalogo).some((v)=>v)&&["texto","seccion","genero","edad"].some(k=>filtrosAplicadosCatalogo[k])?"No hay obras que coincidan con los filtros.":"El catálogo está vacío."):count+" obras registradas.";
       previoCatalogo.disabled=paginaCatalogo===0;proximoCatalogo.disabled=(paginaCatalogo+1)*50>=count;
     }catch{
       if(vigente())estadoCatalogo.textContent="No se pudo cargar el catálogo. Intentá nuevamente.";
