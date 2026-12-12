@@ -235,14 +235,6 @@ body.pagina-perfil {
   transform: translateX(-50%);
 }
 
-.pagina-perfil .post {
-  padding: 12px 16px;
-  background: transparent;
-  border: none;
-  border-bottom: 1px solid var(--borde-suave);
-  border-radius: 0;
-}
-
 .pagina-perfil #panel-recomendaciones {
   padding: 12px 16px 0;
 }
