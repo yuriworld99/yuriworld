@@ -183,8 +183,17 @@
           nuevo[k]={nota:v.nota,puntuacion:v.puntuacion,...(v.estado?{estado:v.estado}:{}),...(v.progreso?{progreso:{unidad:v.progreso.unidad,actual:v.progreso.actual,total:v.progreso.total}}:{}),...(v.seguimiento?{seguimiento:v.seguimiento}:{}),...(v.favorito?{favorito:true}:{}),...(v.organizacion?{organizacion:v.organizacion}:{}),...(v.destacado===true&&v.favorito===true&&typeof v.tituloDestacado==="string"&&v.tituloDestacado.length<=300?{destacado:true,tituloDestacado:v.tituloDestacado}:{})};
         }
         if(!confirm("Importar "+entradas.length+" registros locales. Se reemplazarán "+conflictos+" registros diferentes. Los demás se conservarán. Las preferencias incluidas reemplazarán las actuales. Los cambios sin guardar se perderán.")){estado.textContent="Importación cancelada.";return;}
-        if(!guardarPersonal(nuevo)){estado.textContent="No se pudo recuperar la copia.";return;}
-        if(copia.preferencias!==undefined)restaurarPreferencias(copia.preferencias);
+        const anteriores=structuredClone(leerPreferencias());
+        let preferenciasEscritas=false;
+        try{
+          if(copia.preferencias!==undefined){restaurarPreferencias(copia.preferencias);preferenciasEscritas=true;}
+          if(!guardarPersonal(nuevo))throw new Error("No se pudo guardar la biblioteca.");
+        }catch(error){
+          if(preferenciasEscritas){
+            try{restaurarPreferencias(anteriores);}catch(e){throw new Error("Falló la restauración de preferencias. Conservá tu copia JSON y revisá el almacenamiento.");}
+          }
+          throw error;
+        }
         pintar();estado.textContent="Copia recuperada: "+entradas.length+" registros.";
       }catch(e){estado.textContent="Copia rechazada: "+(e instanceof SyntaxError?"JSON inválido.":e.message);}
       finally{importar.disabled=false;}
