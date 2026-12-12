@@ -488,6 +488,15 @@ const assert=require('node:assert/strict');
  await goals.getByRole('button',{name:'Exportar objetivos JSON'}).click();
  const goalCopy=JSON.parse(require('node:fs').readFileSync(await (await goalDownload).path(),'utf8'));
  assert.equal(goalCopy.datos.length,1);
+ assert.equal(goalCopy.historial.length,1);
+ assert.equal(goalCopy.historial[0].cantidad,3);
+ await goals.getByText('Historial de objetivos cumplidos',{exact:true}).waitFor();
+ await goals.getByRole('button',{name:'Activar notificaciones de objetivos'}).waitFor();
+ await goals.getByLabel('Inicio del objetivo').fill('2024-02-29');
+ await goals.getByLabel('Período del objetivo').selectOption('anual');
+ assert.equal(await goals.getByLabel('Fin del objetivo').inputValue(),'2025-02-28');
+ await goals.getByRole('button',{name:'Cancelar edición de objetivo'}).click();
+
  bib.once('dialog',d=>d.accept());
  await goals.getByRole('button',{name:'Eliminar objetivo: Reto de capítulos'}).click();
  await goals.getByText('Todavía no hay objetivos.',{exact:true}).waitFor();
