@@ -1,12 +1,15 @@
+// Captura temprana del evento de instalación PWA.
 window.addEventListener("beforeinstallprompt", function (e) {
   e.preventDefault();
   window.__ywInstalar = e;
 });
+// Conexión compartida: mantener el cliente global y una única inicialización.
 const SUPABASE_URL = "https://ifgattjcckprijvpfypw.supabase.co";
 const SUPABASE_KEY = "sb_publishable_JG7AQQ_tTJJ6SNKVjU50PQ_VNxlzTim";
 
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
+// Módulos generales: conservar orden de inserción y carga asíncrona existente.
 const scriptLayout = document.createElement("script");
 scriptLayout.src = "js/layout.js?v=2";
 document.head.appendChild(scriptLayout);
@@ -91,6 +94,7 @@ const scriptDuplicadas = document.createElement("script");
 scriptDuplicadas.src = "js/duplicadas.js?v=2";
 document.head.appendChild(scriptDuplicadas);
 
+// Cadena dependiente: géneros -> AniList -> recomendaciones extra.
 const scriptGeneros = document.createElement("script");
 scriptGeneros.src = "js/generos.js?v=3";
 scriptGeneros.onload = function () {
@@ -104,6 +108,7 @@ scriptGeneros.onload = function () {
   document.head.appendChild(scriptAniList);
 };
 document.head.appendChild(scriptGeneros);
+// Metadatos e iconos PWA.
 (function () {
   document
     .querySelectorAll('link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]')
@@ -129,6 +134,7 @@ document.head.appendChild(scriptGeneros);
     document.head.appendChild(manifiesto);
   }
 })();
+// Interfaz de instalación.
 const scriptInstalar = document.createElement("script");
 scriptInstalar.src = "js/instalar.js?v=6";
 document.head.appendChild(scriptInstalar);
