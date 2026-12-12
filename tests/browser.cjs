@@ -657,7 +657,7 @@ const assert=require('node:assert/strict');
  console.log('Browser comment reactions and menu test passed');
 
  const fs=require('node:fs');
- const admin=await browser.newPage();
+ let admin=await browser.newPage();
  await admin.route('**/*',r=>r.abort());
  async function abrirAdmin(mode){
   await admin.setContent(fs.readFileSync('admin.html','utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,''));
@@ -672,6 +672,10 @@ const assert=require('node:assert/strict');
     return {select(fields,opts){head=!!opts?.head;return this;},eq(k,v){if(k==='estado')state=v;else filters[k]=v;return this;},ilike(k,v){filters.search=v.slice(1,-1);return this;},gte(k,v){filters.from=v;return this;},lt(k,v){filters.to=v;return this;},order(k,o){ascending=o.ascending;return this;},update(){return this;},
      async maybeSingle(){return {data:mode==='user'?null:{user_id:'u'},error:mode==='permissionError'?{}:null};},
      async range(start,end){
+      if(mode==='mixed'||mode==='dates'){
+       const rows=(mode==='mixed'?['publicacion','comentario','recomendacion','perfil']:['perfil','perfil','perfil','perfil']).map((tipo,i)=>({id:String(i),tipo,objeto_id:String(i),motivo:'otro',detalle:'Caso '+i,estado:state,created_at:mode==='dates'?['2026-03-08T04:59:59Z','2026-03-08T05:00:00Z','2026-03-09T03:59:59Z','2026-03-09T04:00:00Z'][i]:'2026-01-01',denunciante_id:i===3?'reporter':'u'}));
+       return {data:rows.filter(r=>(!filters.from||Date.parse(r.created_at)>=Date.parse(filters.from))&&(!filters.to||Date.parse(r.created_at)<Date.parse(filters.to))).slice(start,end+1)};
+      }
       if(mode==='pagination'){
        const rows=Array.from({length:103},(_,i)=>({id:String(i),tipo:'perfil',objeto_id:String(i),motivo:'otro',detalle:'Fila '+i,estado:state,created_at:'2026-01-01',denunciante_id:'u'}));
        const matched=rows.filter(r=>(!filters.tipo||r.tipo===filters.tipo)&&(!filters.motivo||r.motivo===filters.motivo)&&(!filters.search||r.detalle.toLowerCase().includes(filters.search.toLowerCase()))&&(!filters.from||Date.parse(r.created_at)>=Date.parse(filters.from))&&(!filters.to||Date.parse(r.created_at)<Date.parse(filters.to))); return {data:(ascending?matched:matched.reverse()).slice(start,end+1)};
@@ -687,7 +691,7 @@ const assert=require('node:assert/strict');
       }
       if(state==='revisada')await new Promise(r=>setTimeout(r,150));return {data:[],error:mode==='listError'?{}:null};
      },
-     async in(k,ids){return {data:ids.map(id=>({id,username:mode==='pagination'&&id==='102'?'Shion':id,descripcion:mode==='pagination'&&id==='102'?'Contenido especial':''}))};},
+     async in(k,ids){if(mode==='mixed')return {data:ids.map(id=>({id,username:id==='reporter'?'Denunciante especial':id,user_id:'u',titulo:table==='muro_publicaciones'?'Publicacion especial':table==='recomendaciones'?'Recomendacion especial':'',texto:table==='respuestas'?'Comentario especial':'',autor:'Autora',publicacion_id:'0'}))};return {data:ids.map(id=>({id,username:mode==='pagination'&&id==='102'?'Shion':id,descripcion:mode==='pagination'&&id==='102'?'Contenido especial':''}))};},
      then(resolve){
       if(mode==='countRace'&&head&&state==='pendiente'){
        if(++window.countCalls===1){window.releaseCount=()=>resolve({count:99});return;}
@@ -815,7 +819,27 @@ const assert=require('node:assert/strict');
  await admin.getByRole('button',{name:'Buscar y filtrar'}).click();
  await admin.waitForFunction(()=>document.querySelector('.den-detalle')?.textContent==='Fila 102'&&document.querySelectorAll('.denuncia').length===1);
  assert.equal(await admin.getByText('Fechas: '+await admin.evaluate(()=>Intl.DateTimeFormat().resolvedOptions().timeZone),{exact:true}).count(),1);
+ await abrirAdmin('mixed');
+ await admin.locator('.den-detalle').filter({hasText:'Caso 0'}).waitFor();
+ for(const [scope,term,id] of [['contenido','Publicacion especial',0],['contenido','Comentario especial',1],['contenido','Recomendacion especial',2],['usuarios','Denunciante especial',3]]){
+  await admin.getByLabel('Buscar en').selectOption(scope);
+  await admin.getByLabel('Buscar denuncias').fill(term);
+  await admin.getByRole('button',{name:'Buscar y filtrar'}).click();
+  await admin.waitForFunction(id=>document.querySelectorAll('.denuncia').length===1&&document.querySelector('.den-detalle')?.textContent==='Caso '+id,id);
+ }
  await admin.close();
+ for(const [timezoneId,expected] of [['America/New_York',['Caso 1','Caso 2']],['UTC',['Caso 0','Caso 1']],['Asia/Tokyo',['Caso 0','Caso 1']]]){
+  admin=await browser.newPage({timezoneId});
+  await admin.route('**/*',r=>r.abort());
+  await abrirAdmin('dates');
+  await admin.waitForFunction(()=>document.querySelectorAll('.denuncia').length===4);
+  await admin.getByLabel('Desde',{exact:true}).fill('2026-03-08');
+  await admin.getByLabel('Hasta',{exact:true}).fill('2026-03-08');
+  await admin.getByRole('button',{name:'Buscar y filtrar'}).click();
+  await admin.waitForFunction(()=>document.querySelectorAll('.denuncia').length===2);
+  assert.deepEqual(await admin.locator('.den-detalle').allTextContents(),expected);
+  await admin.close();
+ }
  console.log('Admin access, session, navigation, counters, errors and responsive checks passed');
  const visual=await browser.newPage();
  await visual.route('**/*',route=>route.abort());
