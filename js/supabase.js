@@ -49,7 +49,6 @@ const scriptExplorarTipos = ywCargarScript("js/explorar-tipos.js?v=3");
 
 const scriptEditarBoton = ywCargarScript("js/editar-rec-boton.js?v=2");
 
-const scriptBibliotecaBoton = ywCargarScript("js/biblioteca-boton.js?v=1");
 
 const scriptBibliotecaEnlaces = ywCargarScript("js/biblioteca-enlaces.js?v=1");
 
