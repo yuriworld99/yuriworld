@@ -151,11 +151,11 @@
   color: var(--violeta-texto);
   }
 
-.admin { box-sizing: border-box; width: min(100% - 24px, 1000px); }
+.admin.admin-panel:has(#contenido-admin:not([hidden])) { box-sizing: border-box; width: min(100% - 24px, 1000px); }
 .admin-secciones { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
 .admin-secciones button { font: inherit; padding: 10px 16px; border: 1px solid var(--borde-medio); border-radius: 10px; background: var(--superficie); color: var(--texto); cursor: pointer; }
 .admin-secciones button[aria-pressed="true"] { border-color: var(--violeta-texto); color: var(--violeta-texto); font-weight: 700; }
-.admin button:focus-visible, .admin a:focus-visible { outline: 2px solid var(--violeta-texto); outline-offset: 3px; }
+.admin-panel button:focus-visible, .admin-panel a:focus-visible { outline: 2px solid var(--violeta-texto); outline-offset: 3px; }
 .admin-indicadores { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 12px; }
 .admin-indicadores p { margin: 0; padding: 16px; border: 1px solid var(--borde-medio); border-radius: 12px; background: var(--superficie); }
 .admin-indicadores strong { display: block; font-size: 1.5rem; }
