@@ -125,6 +125,23 @@
   controles.append(buscar, orden, vista);if(esMia)controles.append(categoriaFiltro);
   nav.before(controles);
   if(esMia){
+    const panel=document.createElement("section");panel.className="bib-controles";
+    const titulo=document.createElement("h2");titulo.textContent="Creadores y destacados";panel.append(titulo);
+    const clave="yw_fav_preferencias_v1:"+id;
+    let preferencias={mostrar:false,creadores:[]};
+    try{const p=JSON.parse(localStorage.getItem(clave));if(p&&typeof p.mostrar==="boolean"&&Array.isArray(p.creadores))preferencias={mostrar:p.mostrar,creadores:p.creadores.filter(x=>x&&["autor","artista"].includes(x.tipo)&&typeof x.nombre==="string"&&x.nombre.length<=100).slice(0,500)};}catch(e){}
+    function guardarPreferencias(p){try{localStorage.setItem(clave,JSON.stringify(p));preferencias=p;render();}catch(e){alert("No se pudieron guardar las preferencias.");}}
+    const privacidad=document.createElement("label"), check=document.createElement("input");check.type="checkbox";check.checked=preferencias.mostrar;privacidad.append(check," Mostrar destacados en mi propio perfil (solo este dispositivo)");panel.append(privacidad);
+    check.addEventListener("change",()=>{guardarPreferencias({...preferencias,mostrar:check.checked});check.checked=preferencias.mostrar;});
+    const tipo=document.createElement("select");tipo.setAttribute("aria-label","Tipo de creador favorito");tipo.add(new Option("Autor/a","autor"));tipo.add(new Option("Artista","artista"));
+    const nombre=document.createElement("input");nombre.maxLength=100;nombre.placeholder="Nombre del creador";nombre.setAttribute("aria-label","Nombre del creador favorito");
+    const agregar=document.createElement("button");agregar.type="button";agregar.className="bib-btn";agregar.textContent="Añadir creador independiente";
+    const listaCreadores=document.createElement("div");
+    function render(){listaCreadores.replaceChildren();preferencias.creadores.forEach((x,i)=>{const fila=document.createElement("div");fila.textContent=(x.tipo==="autor"?"Autor/a: ":"Artista: ")+x.nombre+" ";const b=document.createElement("button");b.type="button";b.textContent="Eliminar";b.setAttribute("aria-label","Eliminar creador "+x.nombre);b.addEventListener("click",()=>guardarPreferencias({...preferencias,creadores:preferencias.creadores.filter((_,j)=>j!==i)}));fila.append(b);listaCreadores.append(fila);});}
+    agregar.addEventListener("click",()=>{const n=nombre.value.trim();if(!n||preferencias.creadores.length>=500||preferencias.creadores.some(x=>x.tipo===tipo.value&&x.nombre.toLowerCase()===n.toLowerCase()))return;guardarPreferencias({...preferencias,creadores:[...preferencias.creadores,{tipo:tipo.value,nombre:n}]});nombre.value="";});
+    panel.append(tipo,nombre,agregar,listaCreadores);render();nav.before(panel);
+  }
+  if(esMia){
     const copias=document.createElement("div");
     copias.className="bib-estados bib-controles";
     const estado=document.createElement("p");
@@ -158,7 +175,7 @@
         for(const [k,v] of entradas){
           if(!/^[a-zA-Z0-9_-]{1,128}$/.test(k)||!v||typeof v.nota!=="string"||v.nota.length>2000||!Number.isInteger(v.puntuacion)||v.puntuacion<0||v.puntuacion>10||!estadoValido(v.estado)||!progresoValido(v.progreso)||!seguimientoValido(v.seguimiento)||!favoritoValido(v.favorito)||!organizacionValida(v.organizacion))throw new Error("Datos personales inválidos.");
           if(Object.hasOwn(personales,k)&&(personales[k].nota!==v.nota||personales[k].puntuacion!==v.puntuacion||(personales[k].estado||"")!==(v.estado||"")||JSON.stringify(personales[k].progreso)!==JSON.stringify(v.progreso)||JSON.stringify(personales[k].seguimiento)!==JSON.stringify(v.seguimiento)||!!personales[k].favorito!==!!v.favorito||JSON.stringify(personales[k].organizacion)!==JSON.stringify(v.organizacion)))conflictos++;
-          nuevo[k]={nota:v.nota,puntuacion:v.puntuacion,...(v.estado?{estado:v.estado}:{}),...(v.progreso?{progreso:{unidad:v.progreso.unidad,actual:v.progreso.actual,total:v.progreso.total}}:{}),...(v.seguimiento?{seguimiento:v.seguimiento}:{}),...(v.favorito?{favorito:true}:{}),...(v.organizacion?{organizacion:v.organizacion}:{})};
+          nuevo[k]={nota:v.nota,puntuacion:v.puntuacion,...(v.estado?{estado:v.estado}:{}),...(v.progreso?{progreso:{unidad:v.progreso.unidad,actual:v.progreso.actual,total:v.progreso.total}}:{}),...(v.seguimiento?{seguimiento:v.seguimiento}:{}),...(v.favorito?{favorito:true}:{}),...(v.organizacion?{organizacion:v.organizacion}:{}),...(v.destacado===true&&v.favorito===true&&typeof v.tituloDestacado==="string"&&v.tituloDestacado.length<=300?{destacado:true,tituloDestacado:v.tituloDestacado}:{})};
         }
         if(!confirm("Importar "+entradas.length+" registros locales. Se reemplazarán "+conflictos+" registros diferentes. Los demás se conservarán. Los cambios sin guardar se perderán.")){estado.textContent="Importación cancelada.";return;}
         if(!guardarPersonal(nuevo)){estado.textContent="No se pudo recuperar la copia.";return;}
@@ -344,7 +361,7 @@
       const incluirOrganizacion=organizacion.categoria||organizacion.orden||organizacion.autorFavorito||organizacion.artista;
       const incluirSeguimiento=JSON.stringify(siguiente)!==JSON.stringify(seguimientoVacio());
       const incluirProgreso=previo.progreso||progreso.actual||progreso.total||progreso.unidad!=="capitulos";
-      nuevo[String(rec.id)]={nota:nota.value,puntuacion:Number(puntuacion.value),...(estadoLocal.value?{estado:estadoLocal.value}:{}),...(incluirProgreso?{progreso}:{}),...(incluirSeguimiento?{seguimiento:siguiente}:{}),...(personales[String(rec.id)]?.favorito?{favorito:true}:{}),...(incluirOrganizacion?{organizacion}:{})};
+      nuevo[String(rec.id)]={nota:nota.value,puntuacion:Number(puntuacion.value),...(estadoLocal.value?{estado:estadoLocal.value}:{}),...(incluirProgreso?{progreso}:{}),...(incluirSeguimiento?{seguimiento:siguiente}:{}),...(personales[String(rec.id)]?.favorito?{favorito:true}:{}),...(incluirOrganizacion?{organizacion}:{}),...(personales[String(rec.id)]?.destacado?{destacado:true,tituloDestacado:personales[String(rec.id)].tituloDestacado}:{})};
       if(guardarPersonal(nuevo) && (previo.estado||"")!==estadoLocal.value){pintar();return;}
       if(personales===nuevo){avanzado=siguiente;mostrarRegistro();actualizarCategorias();pintarPestanas();}
       if(personales===nuevo) mostrarAvance(nuevo[String(rec.id)].progreso);
@@ -358,11 +375,14 @@
     favorito.addEventListener("click",()=>{
       const nuevo=Object.assign(Object.create(null),personales);
       const registro={...(personales[String(rec.id)]||{nota:"",puntuacion:0})};
-      if(registro.favorito)delete registro.favorito;else registro.favorito=true;
+      if(registro.favorito){delete registro.favorito;delete registro.destacado;delete registro.tituloDestacado;}else registro.favorito=true;
       nuevo[String(rec.id)]=registro;
-      if(guardarPersonal(nuevo)){if(activa==="favoritos")pintar();else{mostrarFavorito();pintarPestanas();}}
+      if(guardarPersonal(nuevo)){if(activa==="favoritos")pintar();else{mostrarFavorito();mostrarDestacado();pintarPestanas();}}
     });
-    tarjeta.append(enlace,favorito,detalle);
+    const destacar=document.createElement("button");destacar.type="button";destacar.className="bib-btn";
+    function mostrarDestacado(){const marcado=!!personales[String(rec.id)]?.destacado;destacar.textContent=marcado?"Quitar destacado":"Destacar en mi perfil";destacar.setAttribute("aria-pressed",String(marcado));destacar.setAttribute("aria-label",destacar.textContent+": "+rec.titulo);}
+    mostrarDestacado();destacar.addEventListener("click",()=>{const nuevo=Object.assign(Object.create(null),personales);const r={...(personales[String(rec.id)]||{nota:"",puntuacion:0})};if(r.destacado){delete r.destacado;delete r.tituloDestacado;}else{r.destacado=true;r.tituloDestacado=String(rec.titulo).slice(0,300);r.favorito=true;}nuevo[String(rec.id)]=r;if(guardarPersonal(nuevo)){mostrarDestacado();mostrarFavorito();pintarPestanas();}});
+    tarjeta.append(enlace,favorito,destacar,detalle);
     return tarjeta;
   }
 
