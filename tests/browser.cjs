@@ -669,7 +669,7 @@ const assert=require('node:assert/strict');
    },from(table){
     adminCalls.push(table);
     let state='',head=false;
-    return {select(fields,opts){head=!!opts?.head;return this;},eq(k,v){state=v;return this;},order(){return this;},
+    return {select(fields,opts){head=!!opts?.head;return this;},eq(k,v){state=v;return this;},order(){return this;},update(){return this;},
      async maybeSingle(){return {data:mode==='user'?null:{user_id:'u'},error:mode==='permissionError'?{}:null};},
      async limit(){
       if(['race','raceError','countRace'].includes(mode)){
