@@ -27,5 +27,15 @@ const assert=require('node:assert/strict');
  assert.equal(await page.locator('.accion-num').textContent(),'2');
  await page.waitForFunction(()=>document.querySelector('#toast').hidden);
  console.log('Chromium social UI smoke test passed');
+ await page.addScriptTag({path:'js/biblioteca-core.js'});
+ const library=await page.evaluate(async()=>{
+   const b=window.YW_BIBLIOTECA, calls=[];
+   const client={from(table){calls.push(table);return {async upsert(data,opts){calls.push(data.estado,opts.onConflict);return {error:null};},delete(){return {eq(k,v){calls.push(k,v);return this;},then(resolve){resolve({error:null});}};}};}};
+   const saved=await b.cambiar(client,'u','r',null,'leyendo');
+   const removed=await b.cambiar(client,'u','r',saved,'leyendo');
+   return {saved,removed,count:b.filtrar([{estado:'leyendo'},{estado:'completada'}],'leyendo').length,states:b.estados.length,calls};
+ });
+ assert.deepEqual(library,{saved:'leyendo',removed:null,count:1,states:4,calls:['biblioteca','leyendo','user_id,recomendacion_id','biblioteca','recomendacion_id','r','user_id','u']});
+ console.log('Chromium library core test passed');
  } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
