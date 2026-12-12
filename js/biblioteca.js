@@ -9,6 +9,8 @@
 
   const extras={en_pausa:"En pausa",releyendo:"Releyendo",en_espera:"En espera",por_comenzar:"Por comenzar"};
   const estadoValido=v=>v===undefined||v===""||Object.hasOwn(extras,v);
+  const unidades={capitulos:"Capítulos",tomos:"Tomos",episodios:"Episodios"};
+  const progresoValido=p=>p===undefined || (p && Object.hasOwn(unidades,p.unidad) && Number.isSafeInteger(p.actual) && p.actual>=0 && Number.isSafeInteger(p.total) && p.total>=0 && (!p.total||p.actual<=p.total));
   let filas = [];
   let activa = "todas";
   let esMia = false;
@@ -75,7 +77,7 @@
   let personales = Object.create(null);
   if(esMia) try {
     const guardado=JSON.parse(localStorage.getItem(clavePersonal)||"{}");
-    for(const [k,v] of Object.entries(guardado)) if(v && typeof v.nota==="string" && v.nota.length<=2000 && Number.isInteger(v.puntuacion) && v.puntuacion>=0 && v.puntuacion<=10 && estadoValido(v.estado)) personales[k]=v;
+    for(const [k,v] of Object.entries(guardado)) if(v && typeof v.nota==="string" && v.nota.length<=2000 && Number.isInteger(v.puntuacion) && v.puntuacion>=0 && v.puntuacion<=10 && estadoValido(v.estado) && progresoValido(v.progreso)) personales[k]=v;
   } catch(e) {}
   function guardarPersonal(nuevo){
     try {localStorage.setItem(clavePersonal,JSON.stringify(nuevo));personales=nuevo;return true;}
@@ -127,7 +129,7 @@
       const url=URL.createObjectURL(new Blob([JSON.stringify(copia,null,2)],{type:"application/json"}));
       const a=document.createElement("a");a.href=url;a.download="yuriworld-biblioteca-"+new Date().toISOString().slice(0,10)+".json";
       document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
-      estado.textContent="Copia preparada. Contiene notas, puntuaciones y estados locales privados, sin cifrar.";
+      estado.textContent="Copia preparada. Contiene notas, puntuaciones y estados y progreso locales privados, sin cifrar.";
     });
     importar.addEventListener("click",()=>archivo.click());
     archivo.addEventListener("change",async()=>{
@@ -142,9 +144,9 @@
         const nuevo=Object.assign(Object.create(null),personales);
         let conflictos=0;
         for(const [k,v] of entradas){
-          if(!/^[a-zA-Z0-9_-]{1,128}$/.test(k)||!v||typeof v.nota!=="string"||v.nota.length>2000||!Number.isInteger(v.puntuacion)||v.puntuacion<0||v.puntuacion>10||!estadoValido(v.estado))throw new Error("Datos personales inválidos.");
-          if(Object.hasOwn(personales,k)&&(personales[k].nota!==v.nota||personales[k].puntuacion!==v.puntuacion||(personales[k].estado||"")!==(v.estado||"")))conflictos++;
-          nuevo[k]={nota:v.nota,puntuacion:v.puntuacion,...(v.estado?{estado:v.estado}:{})};
+          if(!/^[a-zA-Z0-9_-]{1,128}$/.test(k)||!v||typeof v.nota!=="string"||v.nota.length>2000||!Number.isInteger(v.puntuacion)||v.puntuacion<0||v.puntuacion>10||!estadoValido(v.estado)||!progresoValido(v.progreso))throw new Error("Datos personales inválidos.");
+          if(Object.hasOwn(personales,k)&&(personales[k].nota!==v.nota||personales[k].puntuacion!==v.puntuacion||(personales[k].estado||"")!==(v.estado||"")||JSON.stringify(personales[k].progreso)!==JSON.stringify(v.progreso)))conflictos++;
+          nuevo[k]={nota:v.nota,puntuacion:v.puntuacion,...(v.estado?{estado:v.estado}:{}),...(v.progreso?{progreso:{unidad:v.progreso.unidad,actual:v.progreso.actual,total:v.progreso.total}}:{})};
         }
         if(!confirm("Importar "+entradas.length+" registros locales. Se reemplazarán "+conflictos+" registros diferentes. Los demás se conservarán. Los cambios sin guardar se perderán.")){estado.textContent="Importación cancelada.";return;}
         if(!guardarPersonal(nuevo)){estado.textContent="No se pudo recuperar la copia.";return;}
@@ -222,15 +224,32 @@
     estadoLocal.add(new Option("Usar estado sincronizado",""));
     for(const [k,v] of Object.entries(extras)) estadoLocal.add(new Option(v+" (local)",k));
     estadoLocal.value=previo.estado||"";
+    const unidad=document.createElement("select");
+    unidad.setAttribute("aria-label","Unidad de progreso de "+rec.titulo);
+    for(const [k,v] of Object.entries(unidades)) unidad.add(new Option(v,k));
+    const actual=document.createElement("input"), total=document.createElement("input");
+    for(const [campo,label] of [[actual,"Progreso actual"],[total,"Total (0 si se desconoce)"]]){
+      campo.type="number";campo.min="0";campo.step="1";campo.required=true;
+      campo.setAttribute("aria-label",label+" de "+rec.titulo);
+    }
+    unidad.value=previo.progreso?.unidad||"capitulos";
+    actual.value=previo.progreso?.actual??0;total.value=previo.progreso?.total??0;
+    const avance=document.createElement("p");
+    function mostrarAvance(p){avance.textContent=p?unidades[p.unidad]+": "+p.actual+(p.total?" / "+p.total+" · "+Math.round(p.actual/p.total*100)+"%":" · Total desconocido"):"Sin progreso registrado";}
+    mostrarAvance(previo.progreso);
     const guardar=document.createElement("button");
     guardar.type="button";guardar.className="bib-btn";guardar.textContent="Guardar datos personales";
     guardar.addEventListener("click",()=>{
+      const progreso={unidad:unidad.value,actual:actual.valueAsNumber,total:total.valueAsNumber};
+      if(!progresoValido(progreso)){alert("Revisá el progreso: debe ser entero, no negativo y no superar el total conocido.");return;}
       const nuevo=Object.assign(Object.create(null),personales);
-      nuevo[String(rec.id)]={nota:nota.value,puntuacion:Number(puntuacion.value),...(estadoLocal.value?{estado:estadoLocal.value}:{})};
+      const incluirProgreso=previo.progreso||progreso.actual||progreso.total||progreso.unidad!=="capitulos";
+      nuevo[String(rec.id)]={nota:nota.value,puntuacion:Number(puntuacion.value),...(estadoLocal.value?{estado:estadoLocal.value}:{}),...(incluirProgreso?{progreso}:{})};
       if(guardarPersonal(nuevo) && (previo.estado||"")!==estadoLocal.value){pintar();return;}
+      if(personales===nuevo) mostrarAvance(nuevo[String(rec.id)].progreso);
       if(personales===nuevo) resumen.textContent="Datos personales (locales)"+(Number(puntuacion.value)?" · "+puntuacion.value+"/10":"")+" · Guardado";
     });
-    detalle.append(resumen,nota,puntuacion,estadoLocal,guardar);
+    detalle.append(resumen,nota,puntuacion,estadoLocal,avance,unidad,actual,total,guardar);
     tarjeta.append(enlace,detalle);
     return tarjeta;
   }
