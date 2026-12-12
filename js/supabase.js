@@ -10,9 +10,10 @@ const SUPABASE_KEY = "sb_publishable_JG7AQQ_tTJJ6SNKVjU50PQ_VNxlzTim";
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 // Carga compartida; mantiene los elementos y el comportamiento asíncrono.
-function ywCargarScript(ruta) {
+function ywCargarScript(ruta, alCargar) {
   const script = document.createElement("script");
   script.src = ruta;
+  if (typeof alCargar === "function") script.onload = alCargar;
   document.head.appendChild(script);
   return script;
 }
@@ -61,19 +62,11 @@ const scriptUnir = ywCargarScript("js/unir-recomendaciones.js?v=1");
 const scriptDuplicadas = ywCargarScript("js/duplicadas.js?v=2");
 
 // Cadena dependiente: géneros -> AniList -> recomendaciones extra.
-const scriptGeneros = document.createElement("script");
-scriptGeneros.src = "js/generos.js?v=3";
-scriptGeneros.onload = function () {
-  const scriptAniList = document.createElement("script");
-  scriptAniList.src = "js/anilist.js?v=1";
-  scriptAniList.onload = function () {
-    const scriptRecExtra = document.createElement("script");
-    scriptRecExtra.src = "js/rec-extra.js?v=2";
-    document.head.appendChild(scriptRecExtra);
-  };
-  document.head.appendChild(scriptAniList);
-};
-document.head.appendChild(scriptGeneros);
+const scriptGeneros = ywCargarScript("js/generos.js?v=3", function () {
+  const scriptAniList = ywCargarScript("js/anilist.js?v=1", function () {
+    const scriptRecExtra = ywCargarScript("js/rec-extra.js?v=2");
+  });
+});
 // Metadatos e iconos PWA.
 (function () {
   document
