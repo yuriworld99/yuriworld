@@ -47,7 +47,7 @@ const assert=require('node:assert/strict');
  await bib.evaluate(()=>{
   window.ranges=[];
   const rows=Array.from({length:521},(_,i)=>({recomendacion_id:i,estado:i%2?'leyendo':'completada',recomendaciones:{id:i,titulo:i===520?'Última obra':'Obra '+String(i).padStart(3,'0'),autor:i===520?'Ángela':'Autor',portada_url:'data:,'}}));
-  window.supabaseClient={auth:{async getSession(){return {data:{session:{user:{id:'u'}}}};}},from(){return {select(){return this;},eq(){return this;},order(){return this;},async maybeSingle(){return {data:{username:'test'}};},async range(a,b){ranges.push([a,b]);return {data:rows.slice(a,b+1)};}};}};
+  window.supabaseClient={auth:{async getSession(){return {data:{session:{user:{id:'u'}}}};}},from(){return {select(){return this;},eq(){return this;},order(){return this;},update(){return this;},async maybeSingle(){return {data:{username:'test'}};},async range(a,b){ranges.push([a,b]);return {data:rows.slice(a,b+1)};}};}};
  });
  await bib.addScriptTag({path:'js/biblioteca-core.js'});
  await bib.addScriptTag({path:'js/biblioteca.js'});
@@ -662,7 +662,7 @@ const assert=require('node:assert/strict');
  async function abrirAdmin(mode){
   await admin.setContent(fs.readFileSync('admin.html','utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,''));
   await admin.evaluate(mode=>{
-   window.adminCalls=[];
+   window.adminCalls=[];window.releaseOld=null;window.releaseCount=null;window.countCalls=0;
    window.supabaseClient={auth:{
     async getSession(){return {data:{session:mode==='anon'?null:{user:{id:'u'}}},error:mode==='sessionError'?{}:null};},
     onAuthStateChange(fn){window.changeAdminSession=fn;}
@@ -672,15 +672,22 @@ const assert=require('node:assert/strict');
     return {select(fields,opts){head=!!opts?.head;return this;},eq(k,v){state=v;return this;},order(){return this;},
      async maybeSingle(){return {data:mode==='user'?null:{user_id:'u'},error:mode==='permissionError'?{}:null};},
      async limit(){
-      if(mode==='race'){
+      if(['race','raceError','countRace'].includes(mode)){
        const s=state;
        if(s==='revisada')await new Promise(r=>{window.releaseOld=r;});
+       if(mode==='raceError'&&s==='revisada')return {data:null,error:{message:'old error'}};
        return {data:[{id:s,tipo:'perfil',objeto_id:s,motivo:'otro',detalle:'Resultado '+s,estado:s,created_at:'2026-01-01',denunciante_id:'u'}]};
       }
       if(state==='revisada')await new Promise(r=>setTimeout(r,150));return {data:[],error:mode==='listError'?{}:null};
      },
      async in(k,ids){return {data:ids.map(id=>({id,username:id}))};},
-     then(resolve){resolve({count:state==='pendiente'?3:state==='revisada'?2:0,error:mode==='countError'?{}:null});}
+     then(resolve){
+      if(mode==='countRace'&&head&&state==='pendiente'){
+       if(++window.countCalls===1){window.releaseCount=()=>resolve({count:99});return;}
+       resolve({count:7});return;
+      }
+      resolve({count:state==='pendiente'?3:state==='revisada'?2:0,error:mode==='countError'?{}:null});
+     }
     };
    }};
   },mode);
@@ -738,6 +745,31 @@ const assert=require('node:assert/strict');
  await admin.waitForTimeout(100);
  assert.equal(await admin.locator('#contenido-admin').isVisible(),false);
  assert.equal(await admin.locator('#lista-denuncias').textContent(),'');
+ await abrirAdmin('raceError');
+ await admin.locator('.den-detalle').filter({hasText:'Resultado pendiente'}).waitFor();
+ await admin.locator('[data-estado="revisada"]').click();
+ await admin.waitForFunction(()=>typeof window.releaseOld==='function');
+ await admin.locator('[data-estado="descartada"]').click();
+ await admin.locator('.den-detalle').filter({hasText:'Resultado descartada'}).waitFor();
+ await admin.evaluate(()=>releaseOld());
+ await admin.waitForTimeout(100);
+ assert.equal(await admin.locator('.den-detalle').textContent(),'Resultado descartada');
+ await abrirAdmin('race');
+ await admin.locator('.den-detalle').filter({hasText:'Resultado pendiente'}).waitFor();
+ await admin.locator('[data-estado="revisada"]').click();
+ await admin.waitForFunction(()=>typeof window.releaseOld==='function');
+ await admin.evaluate(()=>{changeAdminSession('SIGNED_IN',{user:{id:'otro'}});releaseOld();});
+ await admin.waitForTimeout(100);
+ assert.equal(await admin.locator('#contenido-admin').isVisible(),false);
+ assert.equal(await admin.locator('#lista-denuncias').textContent(),'');
+ await abrirAdmin('countRace');
+ await admin.waitForFunction(()=>typeof window.releaseCount==='function');
+ await admin.getByRole('button',{name:'Marcar como revisada'}).click();
+ await admin.waitForFunction(()=>document.querySelector('#resumen-pendiente').textContent==='7');
+ await admin.evaluate(()=>releaseCount());
+ await admin.waitForTimeout(100);
+ assert.equal(await admin.locator('#resumen-pendiente').textContent(),'7');
+ assert.equal(await admin.locator('#conteo-pendiente').textContent(),'7');
  await admin.close();
  console.log('Admin access, session, navigation, counters, errors and responsive checks passed');
  const visual=await browser.newPage();
