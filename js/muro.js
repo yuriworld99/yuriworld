@@ -2,6 +2,7 @@ const PAGINA = 20;
 const COLORES_AVATAR = ["#e0529a", "#7b3fe4", "#c2418c", "#6a35c9", "#d94f8a", "#8a4fe8", "#b8387f", "#5d2fb8"];
 
 function icono(ruta) {
+  if (window.YW_SOCIAL_UI) return window.YW_SOCIAL_UI.icono(ruta);
   return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ruta + "</svg>";
 }
 
@@ -63,6 +64,7 @@ function mostrarMensaje(texto, tipo) {
 }
 
 function colorDe(texto) {
+  if (window.YW_SOCIAL_UI) return window.YW_SOCIAL_UI.colorDe(texto);
   let valor = 0;
   for (let i = 0; i < texto.length; i++) {
     valor = (valor * 31 + texto.charCodeAt(i)) >>> 0;
@@ -83,6 +85,7 @@ function crearAvatar(nombre, userId) {
 }
 
 function fechaRelativa(iso) {
+  if (window.YW_SOCIAL_UI) return window.YW_SOCIAL_UI.fechaRelativa(iso);
   const segundos = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
   if (segundos < 60) return "ahora";
   if (segundos < 3600) return "hace " + Math.floor(segundos / 60) + " min";
@@ -208,6 +211,7 @@ function limpiarCompositor() {
 }
 
 function crearBotonAccion(clase, iconoHtml, cantidad, etiqueta) {
+  if (window.YW_SOCIAL_UI) return window.YW_SOCIAL_UI.crearBotonAccion(clase, iconoHtml, cantidad, etiqueta);
   const boton = document.createElement("button");
   boton.type = "button";
   boton.className = "accion " + clase;
