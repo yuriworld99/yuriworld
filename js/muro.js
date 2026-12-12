@@ -50,6 +50,7 @@ let temporizadorAviso = null;
 let soloRecomendaciones = !!(memoriaComunidad && memoriaComunidad.soloRecs);
 
 function avisar(texto) {
+  if (window.YW_SOCIAL_UI && typeof window.YW_SOCIAL_UI.avisar === "function") return temporizadorAviso = window.YW_SOCIAL_UI.avisar(texto, avisoFlotante, temporizadorAviso);
   avisoFlotante.textContent = texto;
   avisoFlotante.hidden = false;
   clearTimeout(temporizadorAviso);
@@ -171,6 +172,7 @@ async function subirArchivoSupabase(bucket, blob, registro, extension) {
 }
 
 async function borrarArchivo(bucket, direccion) {
+  if (window.YW_SOCIAL_UI && typeof window.YW_SOCIAL_UI.borrarArchivo === "function") return window.YW_SOCIAL_UI.borrarArchivo(bucket, direccion, supabaseClient);
   if (!direccion) return;
   const partes = direccion.split("/" + bucket + "/");
   if (partes.length !== 2) return;
@@ -222,6 +224,7 @@ function crearBotonAccion(clase, iconoHtml, cantidad, etiqueta) {
 }
 
 function configurarMeGusta(boton, post, contexto) {
+  if (window.YW_SOCIAL_UI && typeof window.YW_SOCIAL_UI.configurarMeGusta === "function") return window.YW_SOCIAL_UI.configurarMeGusta(boton, post, contexto, () => sesion, supabaseClient, avisar);
   let activo = contexto.megusta.has(post.id);
   let cantidad = Number(post.me_gusta);
   let ocupado = false;
@@ -332,6 +335,7 @@ function configurarRepost(boton, post, contexto) {
 }
 
 async function compartirPublicacion(id) {
+  if (window.YW_SOCIAL_UI && typeof window.YW_SOCIAL_UI.compartirPublicacion === "function") return window.YW_SOCIAL_UI.compartirPublicacion(id, avisar);
   const direccion = new URL(
     "publicacion.html?id=" + encodeURIComponent(id),
     window.location.href
@@ -379,6 +383,7 @@ async function borrarPublicacion(post) {
 }
 
 function cerrarMenus() {
+  if (window.YW_SOCIAL_UI && typeof window.YW_SOCIAL_UI.cerrarMenus === "function") return window.YW_SOCIAL_UI.cerrarMenus();
   document.querySelectorAll(".post-menu").forEach(function (menu) {
     menu.hidden = true;
   });
