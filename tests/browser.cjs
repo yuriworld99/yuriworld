@@ -704,6 +704,10 @@ const assert=require('node:assert/strict');
      async in(k,ids){if(mode.startsWith('volume:'))return {data:ids.map(id=>({id,username:id,descripcion:Number(id)%200===0?'coincidencia dispersa':Number(id)<60?'grupo frecuente':''}))};if(mode==='mixed')return {data:ids.map(id=>({id,username:id==='reporter'?'Denunciante especial':id,user_id:'u',titulo:table==='muro_publicaciones'?'Publicacion especial':table==='recomendaciones'?'Recomendacion especial':'',texto:table==='respuestas'?'Comentario especial':'',autor:'Autora',publicacion_id:'0'}))};return {data:ids.map(id=>({id,username:mode==='pagination'&&id==='102'?'Shion':id,descripcion:mode==='pagination'&&id==='102'?'Contenido especial':''}))};},
      then(resolve){
       if(patch){window.resolutionUpdates.push(patch);const done=()=>resolve({error:window.resolutionError?{message:'simulated'}:null});if(window.resolutionPause){window.releaseResolution=done;return;}done();return;}
+      if(table==='recomendaciones'&&head){
+       const done=()=>resolve({count:mode==='catalogEmpty'?0:12,error:mode==='catalogError'?{}:null});
+       if(mode==='catalogRace'){window.releaseCatalog=done;return;}done();return;
+      }
       if(mode==='countRace'&&head&&state==='pendiente'){
        if(++window.countCalls===1){window.releaseCount=()=>resolve({count:99});return;}
        resolve({count:7});return;
@@ -720,6 +724,7 @@ const assert=require('node:assert/strict');
   await admin.locator('#estado-admin').filter({hasText:msg}).waitFor();
   assert.equal(await admin.locator('#contenido-admin').isVisible(),false);
   assert.equal(await admin.evaluate(()=>adminCalls.includes('denuncias')),false);
+  assert.equal(await admin.evaluate(()=>adminCalls.includes('recomendaciones')),false);
  }
  await abrirAdmin('ok');
  await admin.locator('#contenido-admin').waitFor();
@@ -748,6 +753,40 @@ const assert=require('node:assert/strict');
  await admin.locator('#contenido-admin').waitFor();
  await admin.evaluate(()=>changeAdminSession('SIGNED_IN',{user:{id:'otro'}}));
  assert.equal(await admin.locator('#contenido-admin').isVisible(),false);
+ for(const [mode,msg] of [['ok','12 obras registradas.'],['catalogEmpty','El catálogo está vacío.'],['catalogError','No se pudo cargar el catálogo.']]){
+  await abrirAdmin(mode);
+  await admin.locator('#contenido-admin').waitFor();
+  await admin.getByRole('button',{name:'Catálogo',exact:true}).click();
+  const cat=admin.locator('#admin-catalogo');
+  await cat.getByRole('status').filter({hasText:msg}).waitFor();
+  assert.equal(await admin.locator('#admin-denuncias').isVisible(),false);
+  assert.equal(await cat.getAttribute('aria-busy'),null);
+  await cat.getByRole('button',{name:'Recargar catálogo'}).click();
+  await cat.getByRole('status').filter({hasText:msg}).waitFor();
+  for(const width of [390,1280])for(const theme of ['light','dark']){
+   await admin.setViewportSize({width,height:800});
+   await admin.evaluate(t=>document.documentElement.dataset.theme=t,theme);
+   await admin.addStyleTag({path:'css/style.css'});await admin.addStyleTag({path:'css/admin.css'});
+   assert.equal(await admin.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  }
+  await admin.getByRole('button',{name:'Historial de resoluciones',exact:true}).click();
+  assert.equal(await cat.isVisible(),false);
+  await admin.getByRole('button',{name:'Denuncias',exact:true}).click();
+  assert.equal(await admin.locator('#admin-denuncias').isVisible(),true);
+ }
+ for(const evento of ['SIGNED_OUT','SIGNED_IN','navigation']){
+  await abrirAdmin('catalogRace');
+  await admin.locator('#contenido-admin').waitFor();
+  await admin.getByRole('button',{name:'Catálogo',exact:true}).click();
+  await admin.waitForFunction(()=>typeof window.releaseCatalog==='function');
+  assert.equal(await admin.locator('#admin-catalogo').getAttribute('aria-busy'),'true');
+  if(evento==='navigation')await admin.getByRole('button',{name:'Resumen',exact:true}).click();
+  else await admin.evaluate(e=>changeAdminSession(e,e==='SIGNED_OUT'?null:{user:{id:'otro'}}),evento);
+  await admin.evaluate(()=>{releaseCatalog();window.releaseCatalog=null;});
+  assert.equal(await admin.locator('#admin-catalogo').isVisible(),false);
+  assert.equal(await admin.locator('#admin-catalogo [role=status]').textContent(),'');
+ }
+ console.log('Admin catalog authorization, navigation, states, responsive and stale responses passed');
  await abrirAdmin('countError');
  await admin.locator('#conteo-pendiente').filter({hasText:'—'}).waitFor();
  await abrirAdmin('listError');
