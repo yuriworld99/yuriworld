@@ -136,11 +136,19 @@
     const descripcion=document.createElement("textarea");descripcion.maxLength=500;descripcion.placeholder="Descripción opcional";descripcion.setAttribute("aria-label","Descripción de colección");
     const crear=document.createElement("button");crear.type="button";crear.className="bib-btn";crear.textContent="Crear colección";
     const filtroColecciones=document.createElement("input");filtroColecciones.type="search";filtroColecciones.placeholder="Buscar colecciones o etiquetas";filtroColecciones.setAttribute("aria-label","Buscar colecciones");filtroColecciones.addEventListener("input",()=>renderColecciones());
+    const filtroTipo=document.createElement("select");filtroTipo.setAttribute("aria-label","Filtrar colecciones");for(const [v,t] of [["","Todas"],["con","Con obras"],["sin","Vacías"],["destacadas","Destacadas"],["portada","Con portada"]])filtroTipo.add(new Option(t,v));filtroTipo.addEventListener("change",()=>renderColecciones());
+    const exportar=document.createElement("button");exportar.textContent="Exportar colecciones JSON";exportar.type="button";
+    const importar=document.createElement("input");importar.type="file";importar.accept=".json,application/json";importar.setAttribute("aria-label","Importar colecciones JSON");
+    const aviso=document.createElement("p");aviso.setAttribute("aria-live","polite");
+    const idValido=v=>typeof v==="string"&&/^[a-zA-Z0-9_-]{1,128}$/.test(v);
+    const valida=c=>c&&idValido(c.id)&&typeof c.nombre==="string"&&c.nombre.trim()&&c.nombre.length<=80&&typeof c.descripcion==="string"&&c.descripcion.length<=500&&Array.isArray(c.obras)&&c.obras.length<=10000&&c.obras.every(idValido)&&new Set(c.obras).size===c.obras.length&&(c.portada===undefined||c.portada===""||idValido(c.portada))&&(c.etiquetas===undefined||Array.isArray(c.etiquetas)&&c.etiquetas.length<=20&&c.etiquetas.every(t=>typeof t==="string"&&t.length<=40))&&(c.destacada===undefined||typeof c.destacada==="boolean");
+    exportar.onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify({formato:"yuriworld-colecciones",version:1,cuenta:id,colecciones})],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="yuriworld-colecciones.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+    importar.onchange=async()=>{try{const archivo=importar.files[0];if(!archivo)return;if(archivo.size>10000000)throw Error("Archivo demasiado grande");const x=JSON.parse(await archivo.text());if(x.formato!=="yuriworld-colecciones"||x.version!==1||x.cuenta!==id||!Array.isArray(x.colecciones)||x.colecciones.length>100||!x.colecciones.every(valida)||new Set(x.colecciones.map(c=>c.id)).size!==x.colecciones.length)throw Error("Copia inválida o de otra cuenta");const mapa=new Map(colecciones.map(c=>[c.id,c]));for(const c of x.colecciones)mapa.set(c.id,{id:c.id,nombre:c.nombre,descripcion:c.descripcion,obras:c.obras,portada:c.portada||"",etiquetas:c.etiquetas||[],destacada:c.destacada===true});if(mapa.size>100)throw Error("Límite de colecciones");if(!confirm("Importar colecciones y reemplazar las que tengan el mismo identificador?"))return;aviso.textContent=guardarColecciones([...mapa.values()])?"Colecciones recuperadas.":"No se pudo guardar la copia.";}catch(e){aviso.textContent="Copia rechazada: "+e.message;}finally{importar.value="";}};
     const listado=document.createElement("div");
     function guardarColecciones(n){try{localStorage.setItem(claveColecciones,JSON.stringify(n));colecciones=n;renderColecciones();return true;}catch(e){alert("No se pudieron guardar las colecciones.");return false;}}
     function renderColecciones(){
       listado.replaceChildren();
-      for(const c of colecciones.filter(c=>[c.nombre,c.descripcion,...(c.etiquetas||[])].join(" ").toLowerCase().includes(filtroColecciones.value.trim().toLowerCase()))){
+      for(const c of colecciones.filter(c=>(!filtroTipo.value||filtroTipo.value==="con"&&c.obras.length>0||filtroTipo.value==="sin"&&!c.obras.length||filtroTipo.value==="destacadas"&&c.destacada||filtroTipo.value==="portada"&&c.portada)&&[c.nombre,c.descripcion,...(c.etiquetas||[])].join(" ").toLowerCase().includes(filtroColecciones.value.trim().toLowerCase()))){
         const d=document.createElement("details"),s=document.createElement("summary");s.textContent=c.nombre+" ("+c.obras.length+")";d.append(s);
         const p=document.createElement("p");p.textContent=c.descripcion;d.append(p);
         const selector=document.createElement("select");selector.setAttribute("aria-label","Obra para "+c.nombre);selector.add(new Option("Elegir obra",""));
@@ -151,6 +159,7 @@
         const tags=document.createElement("p");tags.textContent=(c.etiquetas||[]).join(" · ");d.append(tags);
         const portadaSelect=document.createElement("select");portadaSelect.setAttribute("aria-label","Portada de colección "+c.nombre);portadaSelect.add(new Option("Sin portada",""));for(const f of filas){const r=f.recomendaciones;portadaSelect.add(new Option(r.titulo,String(r.id)));}portadaSelect.value=c.portada||"";portadaSelect.addEventListener("change",()=>guardarColecciones(colecciones.map(x=>x.id===c.id?{...x,portada:portadaSelect.value}:x)));d.append(portadaSelect);
         boton("Editar etiquetas",()=>{const t=prompt("Etiquetas separadas por comas",(c.etiquetas||[]).join(", "));if(t===null)return;const etiquetas=[...new Set(t.split(",").map(x=>x.trim()).filter(x=>x&&x.length<=40))].slice(0,20);guardarColecciones(colecciones.map(x=>x.id===c.id?{...x,etiquetas}:x));});
+        boton(c.destacada?"Quitar colección destacada":"Destacar colección",()=>guardarColecciones(colecciones.map(x=>x.id===c.id?{...x,destacada:!x.destacada}:x)));
         boton("Duplicar colección",()=>{if(colecciones.length<100)guardarColecciones([...colecciones,{...structuredClone(c),id:crypto.randomUUID(),nombre:(c.nombre+" (copia)").slice(0,80)}]);});
         d.append(selector);boton("Añadir obra",()=>{if(selector.value)guardarColecciones(colecciones.map(x=>x.id===c.id?{...x,obras:[...x.obras,selector.value]}:x));});
         for(const obra of c.obras){const r=filas.find(f=>String(f.recomendaciones.id)===obra)?.recomendaciones;const a=document.createElement("a");a.href="recomendacion.html?id="+encodeURIComponent(obra);a.textContent=r?.titulo||"Obra "+obra;d.append(a);for(const [texto,delta] of [["Subir ",-1],["Bajar ",1]]){const i=c.obras.indexOf(obra);if(i+delta>=0&&i+delta<c.obras.length)boton(texto+a.textContent,()=>{const obras=[...c.obras];[obras[i],obras[i+delta]]=[obras[i+delta],obras[i]];guardarColecciones(colecciones.map(x=>x.id===c.id?{...x,obras}:x));});}boton("Quitar "+a.textContent,()=>guardarColecciones(colecciones.map(x=>x.id===c.id?{...x,obras:x.obras.filter(o=>o!==obra)}:x)));}
@@ -159,7 +168,7 @@
       }
     }
     crear.addEventListener("click",()=>{const n=nombre.value.trim();if(!n||colecciones.length>=100)return;if(guardarColecciones([...colecciones,{id:crypto.randomUUID(),nombre:n,descripcion:descripcion.value.trim(),obras:[]}])){nombre.value="";descripcion.value="";}});
-    panel.append(nombre,descripcion,crear,filtroColecciones,listado);renderColecciones();nav.before(panel);
+    panel.append(nombre,descripcion,crear,filtroColecciones,filtroTipo,exportar,importar,aviso,listado);renderColecciones();nav.before(panel);
   }
   if(esMia){
     const panel=document.createElement("section");panel.className="bib-controles";
