@@ -130,3 +130,8 @@
 .bib-cuadricula .bib-personal { border: 1px solid var(--borde-medio); border-radius: 12px; }
 
 .bib-personal input[type=number] { box-sizing:border-box; display:block; width:100%; margin:8px 0; padding:8px; border:1px solid var(--borde-medio); border-radius:8px; background:var(--superficie); color:var(--violeta-texto); font:inherit; }
+
+.bib-personal fieldset { min-width:0; margin:8px 0; padding:8px; border:1px solid var(--borde-medio); border-radius:8px; }
+.bib-personal fieldset label { display:block; margin:8px 0; }
+.bib-personal fieldset input { box-sizing:border-box; width:100%; max-width:100%; font:inherit; }
+.bib-personal fieldset div { overflow-wrap:anywhere; }
