@@ -51,9 +51,12 @@
   contenido.hidden = false;
   let autorizado = true;
   let solicitud = 0;
+  let solicitudConteos = 0;
   function cerrarPanel() {
     autorizado = false;
     solicitud++;
+    solicitudConteos++;
+    lista.replaceChildren();
     contenido.hidden = true;
     estado.hidden = false;
     estado.textContent = "La sesión cambió. Recargá la página para comprobar los permisos.";
@@ -107,13 +110,15 @@
   }
 
   async function actualizarConteos() {
+    const turno = ++solicitudConteos;
+    if (!autorizado) return;
     const estados = ["pendiente", "revisada", "descartada"];
     for (const nombre of estados) {
       const { count, error } = await supabaseClient
         .from("denuncias")
         .select("id", { count: "exact", head: true })
         .eq("estado", nombre);
-      if (!autorizado) return;
+      if (!autorizado || turno !== solicitudConteos) return;
       const valor = error || count == null ? "—" : String(count);
       document.getElementById("conteo-" + nombre).textContent = valor;
       document.getElementById("resumen-" + nombre).textContent = valor;
@@ -341,6 +346,7 @@
         .from("muro_publicaciones")
         .select("id, user_id, titulo, contenido, imagen_url, rec_titulo, rec_portada_url, recomendacion_id")
         .in("id", idsPorTipo.publicacion);
+      if (turno !== solicitud || !autorizado) return;
       (data || []).forEach(function (fila) {
         objetos.publicacion[fila.id] = fila;
       });
@@ -351,6 +357,7 @@
         .from("respuestas")
         .select("id, user_id, texto, publicacion_id")
         .in("id", idsPorTipo.comentario);
+      if (turno !== solicitud || !autorizado) return;
       (data || []).forEach(function (fila) {
         objetos.comentario[fila.id] = fila;
       });
@@ -361,6 +368,7 @@
         .from("profiles")
         .select("id, username, descripcion")
         .in("id", idsPorTipo.perfil);
+      if (turno !== solicitud || !autorizado) return;
       (data || []).forEach(function (fila) {
         objetos.perfil[fila.id] = fila;
       });
@@ -371,6 +379,7 @@
         .from("recomendaciones")
         .select("id, user_id, titulo, autor, portada_url")
         .in("id", idsPorTipo.recomendacion);
+      if (turno !== solicitud || !autorizado) return;
       (data || []).forEach(function (fila) {
         objetos.recomendacion[fila.id] = fila;
       });
@@ -395,6 +404,7 @@
         .from("profiles")
         .select("id, username")
         .in("id", idsUsuarios);
+      if (turno !== solicitud || !autorizado) return;
       (perfiles || []).forEach(function (perfil) {
         nombres[perfil.id] = perfil.username;
       });
