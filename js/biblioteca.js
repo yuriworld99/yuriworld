@@ -132,30 +132,41 @@
     const resumen=document.createElement("summary");resumen.textContent="Mi historial de actividad (privado)";
     const listaHistorial=document.createElement("div");
     const mas=document.createElement("button");mas.type="button";mas.textContent="Mostrar más actividad";
+    const busqueda=document.createElement("input");busqueda.type="search";busqueda.placeholder="Buscar obra en historial";busqueda.setAttribute("aria-label","Buscar obra en historial");
+    const tipo=document.createElement("select");tipo.setAttribute("aria-label","Tipo de actividad");
+    for(const [v,t] of [["","Todas"],["historial","Progreso"],["sesiones","Sesiones"],["ciclos","Relecturas"]])tipo.add(new Option(t,v));
+    const desde=document.createElement("input"),hasta=document.createElement("input");desde.type=hasta.type="date";desde.setAttribute("aria-label","Historial desde");hasta.setAttribute("aria-label","Historial hasta");
+    const filtros=document.createElement("div");
+    for(const [t,e] of [["Obra",busqueda],["Actividad",tipo],["Desde",desde],["Hasta",hasta]]){const l=document.createElement("label");l.append(t+" ",e);filtros.append(l);}
     let limite=50;
+    for(const e of [busqueda,tipo,desde,hasta])e.addEventListener("input",()=>{limite=50;actualizarHistorial();});
     actualizarHistorial=()=>{
       if(!panel.open)return;
       const obras=new Map(filas.map(f=>[String(f.recomendaciones.id),f.recomendaciones.titulo]));
       const eventos=[];
       for(const [obra,r] of Object.entries(personales)){
         const s=r.seguimiento;if(!s)continue;
-        for(const h of s.historial)eventos.push({obra,fecha:h.fecha,texto:"Progreso: "+h.progreso.actual+"/"+(h.progreso.total||"?")+" "+unidades[h.progreso.unidad]});
-        for(const h of s.sesiones)eventos.push({obra,fecha:h.fecha,texto:"Sesión: "+h.minutos+" min · "+h.cantidad+" "+unidades[h.unidad]});
-        for(const h of s.ciclos||[]){eventos.push({obra,fecha:h.inicio,texto:"Inicio de relectura"});if(h.fin)eventos.push({obra,fecha:h.fin,texto:"Fin de relectura"});}
+        for(const [i,h] of s.historial.entries())eventos.push({obra,i,tipo:"historial",fecha:h.fecha,texto:"Progreso: "+h.progreso.actual+"/"+(h.progreso.total||"?")+" "+unidades[h.progreso.unidad]});
+        for(const [i,h] of s.sesiones.entries())eventos.push({obra,i,tipo:"sesiones",fecha:h.fecha,texto:"Sesión: "+h.minutos+" min · "+h.cantidad+" "+unidades[h.unidad]});
+        for(const [i,h] of (s.ciclos||[]).entries()){eventos.push({obra,i,tipo:"ciclos",fecha:h.inicio,texto:"Inicio de relectura"});if(h.fin)eventos.push({obra,i,tipo:"ciclos",fecha:h.fin,texto:"Fin de relectura"});}
       }
-      eventos.sort((a,b)=>b.fecha.localeCompare(a.fecha));
+      const visibles=eventos.filter(e=>(!tipo.value||e.tipo===tipo.value)&&(!desde.value||e.fecha>=desde.value)&&(!hasta.value||e.fecha<=hasta.value)&&(obras.get(e.obra)||"Obra "+e.obra).toLocaleLowerCase().includes(busqueda.value.trim().toLocaleLowerCase()));
+      visibles.sort((a,b)=>b.fecha.localeCompare(a.fecha));
       listaHistorial.replaceChildren();
       let fecha="";
-      for(const e of eventos.slice(0,limite)){
+      for(const e of visibles.slice(0,limite)){
         if(fecha!==e.fecha){fecha=e.fecha;const h=document.createElement("h3");h.textContent=fecha;listaHistorial.append(h);}
-        const p=document.createElement("p"),a=document.createElement("a");a.href="recomendacion.html?id="+encodeURIComponent(e.obra);a.textContent=obras.get(e.obra)||"Obra "+e.obra;p.append(a,document.createTextNode(" · "+e.texto));listaHistorial.append(p);
+        const p=document.createElement("p"),a=document.createElement("a");a.href="recomendacion.html?id="+encodeURIComponent(e.obra);a.textContent=obras.get(e.obra)||"Obra "+e.obra;p.append(a,document.createTextNode(" · "+e.texto));const borrar=document.createElement("button");borrar.type="button";borrar.textContent="Eliminar registro";borrar.setAttribute("aria-label","Eliminar actividad: "+e.texto+" · "+a.textContent);
+        borrar.onclick=()=>{if(!confirm((e.tipo==="ciclos"?"Eliminar el ciclo completo de relectura?":"Eliminar este registro histórico?")+" Se perderán los cambios de formularios sin guardar."))return;
+          const nuevo=structuredClone(personales);const registros=nuevo[e.obra]?.seguimiento?.[e.tipo];if(!registros||!registros[e.i])return;registros.splice(e.i,1);if(guardarPersonal(nuevo))pintar();};
+        p.append(" ",borrar);listaHistorial.append(p);
       }
-      if(!eventos.length)listaHistorial.textContent="Todavía no hay actividad registrada.";
-      mas.hidden=eventos.length<=limite;
+      if(!visibles.length)listaHistorial.textContent=eventos.length?"No hay actividad que coincida con los filtros.":"Todavía no hay actividad registrada.";
+      mas.hidden=visibles.length<=limite;
     };
     mas.onclick=()=>{limite+=50;actualizarHistorial();};
     panel.addEventListener("toggle",actualizarHistorial);
-    panel.append(resumen,listaHistorial,mas);nav.before(panel);
+    panel.append(resumen,filtros,listaHistorial,mas);nav.before(panel);
   }
 
   if(esMia){
