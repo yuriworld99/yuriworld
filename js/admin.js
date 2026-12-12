@@ -88,7 +88,28 @@
   const siguiente = crearBoton("Siguiente", "", () => { pagina++; cargarDenuncias(); });
   const indicador = crearParrafo("", "Página 1");
   indicador.setAttribute("role", "status");
-  controles.append(orden, anterior, siguiente, indicador);
+  const buscar = document.createElement("input");
+  buscar.type = "search"; buscar.maxLength = 120; buscar.placeholder = "Buscar detalle de denuncia";
+  buscar.setAttribute("aria-label", "Buscar denuncias");
+  function filtro(nombre, opciones) {
+    const s = document.createElement("select"); s.setAttribute("aria-label", nombre);
+    for (const [valor, texto] of [["","Todos"], ...Object.entries(opciones)]) {
+      const o = document.createElement("option"); o.value = valor; o.textContent = texto; s.append(o);
+    }
+    return s;
+  }
+  const tipoFiltro = filtro("Tipo de denuncia", TIPOS);
+  const motivoFiltro = filtro("Motivo de denuncia", MOTIVOS);
+  const desde = document.createElement("input"); desde.type = "date"; desde.setAttribute("aria-label","Desde");
+  const hasta = document.createElement("input"); hasta.type = "date"; hasta.setAttribute("aria-label","Hasta");
+  function aplicar() { pagina = 0; cargarDenuncias(); }
+  const aplicarBoton = crearBoton("Buscar y filtrar", "", aplicar);
+  const limpiar = crearBoton("Limpiar filtros", "", () => {
+    buscar.value = tipoFiltro.value = motivoFiltro.value = desde.value = hasta.value = ""; aplicar();
+  });
+  buscar.addEventListener("keydown", e => { if (e.key === "Enter") aplicar(); });
+  controles.style.flexWrap = "wrap";
+  controles.append(buscar, tipoFiltro, motivoFiltro, desde, hasta, aplicarBoton, limpiar, orden, anterior, siguiente, indicador);
   lista.before(controles);
   orden.addEventListener("change", () => { ascendente = orden.value === "antiguas"; pagina = 0; cargarDenuncias(); });
 
@@ -336,11 +357,17 @@
     indicador.textContent = "Página " + (pagina + 1);
     lista.textContent = "Cargando denuncias...";
 
-    const { data: denuncias, error } = await supabaseClient
+    if (desde.value && hasta.value && desde.value > hasta.value) { lista.textContent = "El intervalo de fechas no es válido."; return; }
+    let consulta = supabaseClient
       .from("denuncias")
       .select("id, tipo, objeto_id, motivo, detalle, estado, created_at, denunciante_id")
-      .eq("estado", estadoActual)
-      .order("created_at", { ascending: ascendente })
+      .eq("estado", estadoActual);
+    if (tipoFiltro.value) consulta = consulta.eq("tipo", tipoFiltro.value);
+    if (motivoFiltro.value) consulta = consulta.eq("motivo", motivoFiltro.value);
+    if (buscar.value.trim()) consulta = consulta.ilike("detalle", "%" + buscar.value.trim().replace(/[\\%_]/g, m => "\\" + m) + "%");
+    if (desde.value) consulta = consulta.gte("created_at", new Date(desde.value + "T00:00:00").toISOString());
+    if (hasta.value) { const fin = new Date(hasta.value + "T00:00:00"); fin.setDate(fin.getDate()+1); consulta = consulta.lt("created_at", fin.toISOString()); }
+    const { data: denuncias, error } = await consulta.order("created_at", { ascending: ascendente })
       .order("id", { ascending: ascendente })
       .range(pagina * tamano, pagina * tamano + tamano);
 
