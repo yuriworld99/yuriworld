@@ -506,7 +506,18 @@ const assert=require('node:assert/strict');
  bib.once('dialog',d=>d.accept());
  await uploadGoals(goalCopy);
  await goals.getByText('Objetivos recuperados.',{exact:true}).waitFor();
- assert.deepEqual(await bib.evaluate(()=>JSON.parse(localStorage.getItem('yw_objetivos_v1:u'))),goalCopy.datos);
+ assert.deepEqual(await bib.evaluate(()=>JSON.parse(localStorage.getItem('yw_objetivos_v1:u:estado')).datos),goalCopy.datos);
+ const beforeGoals=await bib.evaluate(()=>localStorage.getItem('yw_objetivos_v1:u:estado'));
+ await uploadGoals({...goalCopy,datos:[{...goalCopy.datos[0],meta:0}]});
+ await goals.getByText('Copia de objetivos rechazada.',{exact:true}).waitFor();
+ assert.equal(await bib.evaluate(()=>localStorage.getItem('yw_objetivos_v1:u:estado')),beforeGoals);
+ await bib.evaluate(()=>{const original=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k==='yw_objetivos_v1:u:estado')throw new Error('quota');return original.call(this,k,v);};});
+ await goals.getByRole('button',{name:'Pausar objetivo: Reto de capítulos'}).click();
+ await goals.getByText('No se pudieron guardar los objetivos.',{exact:true}).waitFor();
+ assert.equal(await bib.evaluate(()=>localStorage.getItem('yw_objetivos_v1:u:estado')),beforeGoals);
+ await bib.reload();
+ assert.equal(await bib.evaluate(()=>localStorage.getItem('yw_objetivos_v1:u:estado')),beforeGoals);
+
  // A legacy record without an ID must be migrated without changing its content.
  await bib.evaluate(()=>{const k='yw_bib_personal_v1:u',x=JSON.parse(localStorage.getItem(k));delete x['520'].seguimiento.sesiones[0].id;localStorage.setItem(k,JSON.stringify(x));});
  const legacyRaw=await bib.evaluate(()=>JSON.parse(localStorage.getItem('yw_bib_personal_v1:u')));
