@@ -51,21 +51,30 @@
 
   titulo.textContent = "Biblioteca de @" + perfil.username;
 
-  const { data, error } = await supabaseClient
-    .from("biblioteca")
-    .select("estado, updated_at, recomendaciones(id, titulo, autor, portada_url)")
-    .eq("user_id", id)
-    .order("updated_at", { ascending: false })
-    .limit(500);
-
-  if (error) {
-    lista.replaceChildren(mensaje("No se pudo cargar la biblioteca. Probá de nuevo."));
-    return;
+  // Fetch metadata in bounded batches; render only one page at a time.
+  const lote = 100;
+  let offset = 0;
+  const registros = new Map();
+  while (true) {
+    const {data,error} = await supabaseClient.from("biblioteca")
+      .select("estado, updated_at, recomendacion_id, recomendaciones(id, titulo, autor, portada_url)")
+      .eq("user_id", id).order("updated_at",{ascending:false})
+      .order("recomendacion_id",{ascending:true}).range(offset,offset+lote-1);
+    if (error || !Array.isArray(data)) {
+      lista.replaceChildren(mensaje("No se pudo cargar la biblioteca completa. Probá de nuevo."));
+      return;
+    }
+    for (const fila of data) if (fila.recomendaciones) registros.set(fila.recomendacion_id,fila);
+    if (data.length < lote) break;
+    offset += data.length;
   }
-
-  filas = (data || []).filter(function (fila) {
-    return fila.recomendaciones;
-  });
+  filas = Array.from(registros.values());
+  let pagina = 0;
+  const tamano = 50;
+  const paginas = document.createElement("nav");
+  paginas.className = "bib-estados";
+  paginas.setAttribute("aria-label","Páginas de biblioteca");
+  lista.after(paginas);
 
   // Controls operate on the loaded rows, without additional backend requests.
   const controles = document.createElement("div");
@@ -81,8 +90,8 @@
   }
   controles.append(buscar, orden);
   nav.before(controles);
-  buscar.addEventListener("input", pintar);
-  orden.addEventListener("change", pintar);
+  buscar.addEventListener("input", () => {pagina=0;pintar();});
+  orden.addEventListener("change", () => {pagina=0;pintar();});
   const normalizar = valor => String(valor || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   function buscarFilas(estado) {
     const palabras = normalizar(buscar.value).trim().split(/\s+/);
@@ -142,6 +151,7 @@
       boton.textContent = par[1] + " (" + contar(par[0]) + ")";
       boton.addEventListener("click", function () {
         activa = par[0];
+        pagina = 0;
         pintar();
       });
       nav.appendChild(boton);
@@ -158,8 +168,21 @@
       visibles.sort((a,b) => sentido * String(a.recomendaciones[campo] || "").localeCompare(String(b.recomendaciones[campo] || ""), "es", {sensitivity:"base"}));
     }
 
-    sub.textContent = filas.length + (filas.length === 1 ? " obra guardada" : " obras guardadas") + " · " + visibles.length + " visibles" + (data && data.length === 500 ? " (límite de carga: 500)" : "");
+    sub.textContent = filas.length + (filas.length === 1 ? " obra guardada" : " obras guardadas") + " · " + visibles.length + " visibles";
 
+    paginas.replaceChildren();
+    const total = Math.max(1,Math.ceil(visibles.length/tamano));
+    pagina = Math.min(pagina,total-1);
+    for (const [texto,delta] of [["Anterior",-1],["Siguiente",1]]) {
+      const b = document.createElement("button");
+      b.type="button"; b.className="bib-btn"; b.textContent=texto;
+      b.disabled=pagina+delta<0 || pagina+delta>=total;
+      b.addEventListener("click",()=>{pagina+=delta;pintar();});
+      paginas.append(b);
+    }
+    const indicador=document.createElement("span");
+    indicador.textContent="Página "+(pagina+1)+" de "+total;
+    paginas.insertBefore(indicador,paginas.lastChild);
     if (visibles.length === 0) {
       lista.replaceChildren(
         mensaje(
@@ -173,7 +196,7 @@
       return;
     }
 
-    lista.replaceChildren.apply(lista, visibles.map(crearFila));
+    lista.replaceChildren.apply(lista, visibles.slice(pagina*tamano,(pagina+1)*tamano).map(crearFila));
   }
 
   pintar();
