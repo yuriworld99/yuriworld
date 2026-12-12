@@ -5,19 +5,7 @@
   const lista = document.getElementById("bib-lista");
   const volver = document.getElementById("bib-volver");
 
-  const PESTANAS = [
-    ["todas", "Todas"],
-    ["leyendo", "Leyendo"],
-    ["quiero_leer", "Quiero leer"],
-    ["completada", "Completadas"],
-    ["abandonada", "Abandonadas"]
-  ];
-  const ETIQUETAS = {
-    leyendo: "Leyendo",
-    quiero_leer: "Quiero leer",
-    completada: "Completada",
-    abandonada: "Abandonada"
-  };
+  const { pestanas: PESTANAS, etiquetas: ETIQUETAS, filtrar } = window.YW_BIBLIOTECA;
 
   let filas = [];
   let activa = "todas";
@@ -80,10 +68,7 @@
   });
 
   function contar(estado) {
-    if (estado === "todas") return filas.length;
-    return filas.filter(function (fila) {
-      return fila.estado === estado;
-    }).length;
+    return filtrar(filas, estado).length;
   }
 
   function crearFila(fila) {
@@ -141,9 +126,7 @@
   function pintar() {
     pintarPestanas();
 
-    const visibles = filas.filter(function (fila) {
-      return activa === "todas" || fila.estado === activa;
-    });
+    const visibles = filtrar(filas, activa);
 
     sub.textContent = filas.length + (filas.length === 1 ? " obra guardada" : " obras guardadas");
 
