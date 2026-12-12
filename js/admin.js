@@ -89,7 +89,7 @@
   const indicador = crearParrafo("", "Página 1");
   indicador.setAttribute("role", "status");
   const buscar = document.createElement("input");
-  buscar.type = "search"; buscar.maxLength = 120; buscar.placeholder = "Buscar detalle de denuncia";
+  buscar.type = "search"; buscar.maxLength = 120; buscar.placeholder = "Buscar denuncias";
   buscar.setAttribute("aria-label", "Buscar denuncias");
   function filtro(nombre, opciones) {
     const s = document.createElement("select"); s.setAttribute("aria-label", nombre);
@@ -102,6 +102,9 @@
   const motivoFiltro = filtro("Motivo de denuncia", MOTIVOS);
   const desde = document.createElement("input"); desde.type = "date"; desde.setAttribute("aria-label","Desde");
   const hasta = document.createElement("input"); hasta.type = "date"; hasta.setAttribute("aria-label","Hasta");
+  const alcance = filtro("Buscar en", {detalle:"Detalle", usuarios:"Usuarios", contenido:"Contenido"});
+  alcance.remove(0);
+  const zona = crearParrafo("", "Fechas: " + Intl.DateTimeFormat().resolvedOptions().timeZone);
   function aplicar() { pagina = 0; cargarDenuncias(); }
   const aplicarBoton = crearBoton("Buscar y filtrar", "", aplicar);
   const limpiar = crearBoton("Limpiar filtros", "", () => {
@@ -109,7 +112,7 @@
   });
   buscar.addEventListener("keydown", e => { if (e.key === "Enter") aplicar(); });
   controles.style.flexWrap = "wrap";
-  controles.append(buscar, tipoFiltro, motivoFiltro, desde, hasta, aplicarBoton, limpiar, orden, anterior, siguiente, indicador);
+  controles.append(buscar, alcance, zona, tipoFiltro, motivoFiltro, desde, hasta, aplicarBoton, limpiar, orden, anterior, siguiente, indicador);
   lista.before(controles);
   orden.addEventListener("change", () => { ascendente = orden.value === "antiguas"; pagina = 0; cargarDenuncias(); });
 
@@ -364,12 +367,56 @@
       .eq("estado", estadoActual);
     if (tipoFiltro.value) consulta = consulta.eq("tipo", tipoFiltro.value);
     if (motivoFiltro.value) consulta = consulta.eq("motivo", motivoFiltro.value);
-    if (buscar.value.trim()) consulta = consulta.ilike("detalle", "%" + buscar.value.trim().replace(/[\\%_]/g, m => "\\" + m) + "%");
+    if (buscar.value.trim() && alcance.value === "detalle") consulta = consulta.ilike("detalle", "%" + buscar.value.trim().replace(/[\\%_]/g, m => "\\" + m) + "%");
     if (desde.value) consulta = consulta.gte("created_at", new Date(desde.value + "T00:00:00").toISOString());
     if (hasta.value) { const fin = new Date(hasta.value + "T00:00:00"); fin.setDate(fin.getDate()+1); consulta = consulta.lt("created_at", fin.toISOString()); }
-    const { data: denuncias, error } = await consulta.order("created_at", { ascending: ascendente })
-      .order("id", { ascending: ascendente })
-      .range(pagina * tamano, pagina * tamano + tamano);
+    let denuncias, error;
+    const termino = buscar.value.trim();
+    if (termino && alcance.value !== "detalle") {
+      // Buscar por lotes en las denuncias autorizadas, sin depender de nuevas relaciones SQL.
+      const modo = alcance.value;
+      const coincidencias = [];
+      const normal = s => String(s ?? "").normalize("NFC").toLocaleLowerCase("es");
+      const texto = normal(termino.replace(modo === "usuarios" ? /^@/ : /$^/, ""));
+      const contiene = s => normal(s).includes(texto);
+      for (let offset = 0; ; offset += 50) {
+        const lote = await consulta.order("created_at", { ascending: ascendente }).order("id", { ascending: ascendente }).range(offset, offset+49);
+        if (turno !== solicitud || !autorizado) return;
+        if (lote.error || !Array.isArray(lote.data)) { error = true; break; }
+        const objetos = new Map(), usuarios = new Set(lote.data.map(d=>d.denunciante_id).filter(Boolean));
+        for (const [tipo,tabla,campos] of [
+          ["publicacion","muro_publicaciones","id,user_id,titulo,contenido,rec_titulo"],
+          ["comentario","respuestas","id,user_id,texto"],
+          ["perfil","profiles","id,username,descripcion"],
+          ["recomendacion","recomendaciones","id,user_id,titulo,autor"]
+        ]) {
+          const ids = [...new Set(lote.data.filter(d=>d.tipo===tipo).map(d=>d.objeto_id))];
+          if (!ids.length) continue;
+          const r = await supabaseClient.from(tabla).select(campos).in("id",ids);
+          if (turno !== solicitud || !autorizado) return;
+          if (r.error) { error=true; break; }
+          for (const o of r.data || []) { objetos.set(tipo+":"+o.id,o); if(o.user_id) usuarios.add(o.user_id); }
+        }
+        if (error) break;
+        const nombres = new Map();
+        if (modo === "usuarios" && usuarios.size) {
+          const r = await supabaseClient.from("profiles").select("id,username").in("id",[...usuarios]);
+          if (turno !== solicitud || !autorizado) return;
+          if(r.error){error=true;break;}
+          for(const p of r.data||[]) nombres.set(p.id,p.username);
+        }
+        for(const d of lote.data){
+          const o=objetos.get(d.tipo+":"+d.objeto_id)||{};
+          const campos=modo==="usuarios"?[nombres.get(d.denunciante_id),nombres.get(o.user_id),o.username]:[o.titulo,o.contenido,o.rec_titulo,o.texto,o.descripcion,o.autor,o.username];
+          if(campos.some(v=>v!=null&&contiene(v))) coincidencias.push(d);
+        }
+        if(coincidencias.length > (pagina+1)*tamano || lote.data.length<50) break;
+        if(offset>=9950){error=true;break;}
+      }
+      denuncias=coincidencias.slice(pagina*tamano,(pagina+1)*tamano+1);
+    } else {
+      ({data:denuncias,error}=await consulta.order("created_at", { ascending: ascendente }).order("id", { ascending: ascendente }).range(pagina*tamano,pagina*tamano+tamano));
+    }
 
     if (turno !== solicitud || !autorizado) return;
     if (error) {
