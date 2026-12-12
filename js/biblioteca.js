@@ -7,6 +7,7 @@
 
   const { pestanas: PESTANAS, etiquetas: ETIQUETAS, filtrar } = window.YW_BIBLIOTECA;
 
+  const organizacionValida=v=>v===undefined||(v&&typeof v.categoria==="string"&&v.categoria.length<=80&&Number.isSafeInteger(v.orden)&&v.orden>=0&&typeof v.autorFavorito==="boolean"&&typeof v.artista==="string"&&v.artista.length<=100);
   const favoritoValido=v=>v===undefined||typeof v==="boolean";
   const extras={en_pausa:"En pausa",releyendo:"Releyendo",en_espera:"En espera",por_comenzar:"Por comenzar"};
   const estadoValido=v=>v===undefined||v===""||Object.hasOwn(extras,v);
@@ -41,7 +42,7 @@
 
   // Si volvés con "atrás", la lista (Leyendo, Completadas…) queda como estaba.
   const memoria = window.YW_MEMORIA ? window.YW_MEMORIA.leer("biblioteca_" + id) : null;
-  if (memoria && (PESTANAS.some(function (par) { return par[0] === memoria.activa; }) || (id===miId && (memoria.activa==="favoritos"||Object.hasOwn(extras,memoria.activa))))) {
+  if (memoria && (PESTANAS.some(function (par) { return par[0] === memoria.activa; }) || (id===miId && (memoria.activa==="favoritos"||memoria.activa==="creadores"||Object.hasOwn(extras,memoria.activa))))) {
     activa = memoria.activa;
   }
 
@@ -83,7 +84,7 @@
   let personales = Object.create(null);
   if(esMia) try {
     const guardado=JSON.parse(localStorage.getItem(clavePersonal)||"{}");
-    for(const [k,v] of Object.entries(guardado)) if(v && typeof v.nota==="string" && v.nota.length<=2000 && Number.isInteger(v.puntuacion) && v.puntuacion>=0 && v.puntuacion<=10 && estadoValido(v.estado) && progresoValido(v.progreso) && seguimientoValido(v.seguimiento) && favoritoValido(v.favorito)) personales[k]=v;
+    for(const [k,v] of Object.entries(guardado)) if(v && typeof v.nota==="string" && v.nota.length<=2000 && Number.isInteger(v.puntuacion) && v.puntuacion>=0 && v.puntuacion<=10 && estadoValido(v.estado) && progresoValido(v.progreso) && seguimientoValido(v.seguimiento) && favoritoValido(v.favorito) && organizacionValida(v.organizacion)) personales[k]=v;
   } catch(e) {}
   function guardarPersonal(nuevo){
     try {localStorage.setItem(clavePersonal,JSON.stringify(nuevo));personales=nuevo;return true;}
@@ -108,6 +109,7 @@
   for (const [valor, texto] of [["reciente","Actividad reciente"],["az","Título A–Z"],["za","Título Z–A"],["autor","Autor/a"]]) {
     orden.add(new Option(texto, valor));
   }
+  if(esMia)orden.add(new Option("Orden personalizado","personal"));
   const vista = document.createElement("select");
   vista.setAttribute("aria-label","Vista de biblioteca");
   vista.add(new Option("Lista","lista"));
@@ -116,7 +118,11 @@
   if (memoria && typeof memoria.busqueda === "string") buscar.value = memoria.busqueda;
   if (memoria && Array.from(orden.options).some(o=>o.value===memoria.orden)) orden.value=memoria.orden;
   vista.addEventListener("change",pintar);
-  controles.append(buscar, orden, vista);
+  const categoriaFiltro=document.createElement("select");
+  categoriaFiltro.setAttribute("aria-label","Categoría de favoritos");
+  function actualizarCategorias(){const anterior=categoriaFiltro.value;categoriaFiltro.replaceChildren(new Option("Todas las categorías",""));for(const c of [...new Set(Object.values(personales).map(v=>v.organizacion?.categoria).filter(Boolean))].sort())categoriaFiltro.add(new Option(c,c));categoriaFiltro.value=[...categoriaFiltro.options].some(o=>o.value===anterior)?anterior:"";}
+  actualizarCategorias();categoriaFiltro.addEventListener("change",()=>{pagina=0;pintar();});
+  controles.append(buscar, orden, vista);if(esMia)controles.append(categoriaFiltro);
   nav.before(controles);
   if(esMia){
     const copias=document.createElement("div");
@@ -150,9 +156,9 @@
         const nuevo=Object.assign(Object.create(null),personales);
         let conflictos=0;
         for(const [k,v] of entradas){
-          if(!/^[a-zA-Z0-9_-]{1,128}$/.test(k)||!v||typeof v.nota!=="string"||v.nota.length>2000||!Number.isInteger(v.puntuacion)||v.puntuacion<0||v.puntuacion>10||!estadoValido(v.estado)||!progresoValido(v.progreso)||!seguimientoValido(v.seguimiento)||!favoritoValido(v.favorito))throw new Error("Datos personales inválidos.");
-          if(Object.hasOwn(personales,k)&&(personales[k].nota!==v.nota||personales[k].puntuacion!==v.puntuacion||(personales[k].estado||"")!==(v.estado||"")||JSON.stringify(personales[k].progreso)!==JSON.stringify(v.progreso)||JSON.stringify(personales[k].seguimiento)!==JSON.stringify(v.seguimiento)||!!personales[k].favorito!==!!v.favorito))conflictos++;
-          nuevo[k]={nota:v.nota,puntuacion:v.puntuacion,...(v.estado?{estado:v.estado}:{}),...(v.progreso?{progreso:{unidad:v.progreso.unidad,actual:v.progreso.actual,total:v.progreso.total}}:{}),...(v.seguimiento?{seguimiento:v.seguimiento}:{}),...(v.favorito?{favorito:true}:{})};
+          if(!/^[a-zA-Z0-9_-]{1,128}$/.test(k)||!v||typeof v.nota!=="string"||v.nota.length>2000||!Number.isInteger(v.puntuacion)||v.puntuacion<0||v.puntuacion>10||!estadoValido(v.estado)||!progresoValido(v.progreso)||!seguimientoValido(v.seguimiento)||!favoritoValido(v.favorito)||!organizacionValida(v.organizacion))throw new Error("Datos personales inválidos.");
+          if(Object.hasOwn(personales,k)&&(personales[k].nota!==v.nota||personales[k].puntuacion!==v.puntuacion||(personales[k].estado||"")!==(v.estado||"")||JSON.stringify(personales[k].progreso)!==JSON.stringify(v.progreso)||JSON.stringify(personales[k].seguimiento)!==JSON.stringify(v.seguimiento)||!!personales[k].favorito!==!!v.favorito||JSON.stringify(personales[k].organizacion)!==JSON.stringify(v.organizacion)))conflictos++;
+          nuevo[k]={nota:v.nota,puntuacion:v.puntuacion,...(v.estado?{estado:v.estado}:{}),...(v.progreso?{progreso:{unidad:v.progreso.unidad,actual:v.progreso.actual,total:v.progreso.total}}:{}),...(v.seguimiento?{seguimiento:v.seguimiento}:{}),...(v.favorito?{favorito:true}:{}),...(v.organizacion?{organizacion:v.organizacion}:{})};
         }
         if(!confirm("Importar "+entradas.length+" registros locales. Se reemplazarán "+conflictos+" registros diferentes. Los demás se conservarán. Los cambios sin guardar se perderán.")){estado.textContent="Importación cancelada.";return;}
         if(!guardarPersonal(nuevo)){estado.textContent="No se pudo recuperar la copia.";return;}
@@ -167,7 +173,7 @@
   const normalizar = valor => String(valor || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   function buscarFilas(estado) {
     const palabras = normalizar(buscar.value).trim().split(/\s+/);
-    return filas.filter(fila => estado==="todas" || (estado==="favoritos" ? esMia && personales[String(fila.recomendaciones.id)]?.favorito : (esMia && personales[String(fila.recomendaciones.id)]?.estado || fila.estado)===estado)).filter(fila => {
+    return filas.filter(fila=>!esMia||!categoriaFiltro.value||personales[String(fila.recomendaciones.id)]?.organizacion?.categoria===categoriaFiltro.value).filter(fila => estado==="todas" || (estado==="creadores" ? esMia && (personales[String(fila.recomendaciones.id)]?.organizacion?.autorFavorito||personales[String(fila.recomendaciones.id)]?.organizacion?.artista) : estado==="favoritos" ? esMia && personales[String(fila.recomendaciones.id)]?.favorito : (esMia && personales[String(fila.recomendaciones.id)]?.estado || fila.estado)===estado)).filter(fila => {
       const rec = fila.recomendaciones;
       const texto = normalizar(rec.titulo + " " + (rec.autor || ""));
       return palabras.every(palabra => texto.includes(palabra));
@@ -315,6 +321,11 @@
       (avanzado.ciclos||(avanzado.ciclos=[])).push(ciclo);mostrarRegistro();
     });
     seguimiento.append(registro);mostrarRegistro();
+    const org=previo.organizacion||{categoria:"",orden:0,autorFavorito:false,artista:""};
+    const categoria=campo("Categoría de favorito","text",org.categoria);categoria.maxLength=80;
+    const prioridad=campo("Orden personalizado","number",org.orden);
+    const autorFav=campo("Autor/a favorito/a","checkbox","");autorFav.checked=org.autorFavorito;
+    const artista=campo("Artista favorito/a (nombre manual)","text",org.artista);artista.maxLength=100;
     const guardar=document.createElement("button");
     guardar.type="button";guardar.className="bib-btn";guardar.textContent="Guardar datos personales";
     guardar.addEventListener("click",()=>{
@@ -328,11 +339,14 @@
         siguiente.historial.push({fecha:hoy(),progreso});siguiente.historial=siguiente.historial.slice(-500);
       }
       if(!seguimientoValido(siguiente)){alert("Revisá las fechas y cantidades del seguimiento.");return;}
+      const organizacion={categoria:categoria.value.trim(),orden:prioridad.valueAsNumber,autorFavorito:autorFav.checked,artista:artista.value.trim()};
+      if(!organizacionValida(organizacion)){alert("Organización inválida.");return;}
+      const incluirOrganizacion=organizacion.categoria||organizacion.orden||organizacion.autorFavorito||organizacion.artista;
       const incluirSeguimiento=JSON.stringify(siguiente)!==JSON.stringify(seguimientoVacio());
       const incluirProgreso=previo.progreso||progreso.actual||progreso.total||progreso.unidad!=="capitulos";
-      nuevo[String(rec.id)]={nota:nota.value,puntuacion:Number(puntuacion.value),...(estadoLocal.value?{estado:estadoLocal.value}:{}),...(incluirProgreso?{progreso}:{}),...(incluirSeguimiento?{seguimiento:siguiente}:{}),...(personales[String(rec.id)]?.favorito?{favorito:true}:{})};
+      nuevo[String(rec.id)]={nota:nota.value,puntuacion:Number(puntuacion.value),...(estadoLocal.value?{estado:estadoLocal.value}:{}),...(incluirProgreso?{progreso}:{}),...(incluirSeguimiento?{seguimiento:siguiente}:{}),...(personales[String(rec.id)]?.favorito?{favorito:true}:{}),...(incluirOrganizacion?{organizacion}:{})};
       if(guardarPersonal(nuevo) && (previo.estado||"")!==estadoLocal.value){pintar();return;}
-      if(personales===nuevo){avanzado=siguiente;mostrarRegistro();}
+      if(personales===nuevo){avanzado=siguiente;mostrarRegistro();actualizarCategorias();pintarPestanas();}
       if(personales===nuevo) mostrarAvance(nuevo[String(rec.id)].progreso);
       if(personales===nuevo) resumen.textContent="Datos personales (locales)"+(Number(puntuacion.value)?" · "+puntuacion.value+"/10":"")+" · Guardado";
     });
@@ -354,7 +368,7 @@
 
   function pintarPestanas() {
     nav.replaceChildren();
-    (esMia?PESTANAS.concat(Object.entries(extras),[["favoritos","Favoritos"]]):PESTANAS).forEach(function (par) {
+    (esMia?PESTANAS.concat(Object.entries(extras),[["favoritos","Favoritos"],["creadores","Creadores favoritos"]]):PESTANAS).forEach(function (par) {
       const boton = document.createElement("button");
       boton.type = "button";
       boton.className = "bib-btn" + (par[0] === activa ? " activo" : "");
@@ -370,10 +384,11 @@
 
   function pintar() {
     lista.classList.toggle("bib-cuadricula",vista.value==="cuadricula");
-    pintarPestanas();
+    actualizarCategorias();pintarPestanas();
 
     const visibles = buscarFilas(activa);
-    if (orden.value !== "reciente") {
+    if(orden.value==="personal"&&esMia){visibles.sort((a,b)=>(personales[String(a.recomendaciones.id)]?.organizacion?.orden||Number.MAX_SAFE_INTEGER)-(personales[String(b.recomendaciones.id)]?.organizacion?.orden||Number.MAX_SAFE_INTEGER));}
+    else if (orden.value !== "reciente") {
       const campo = orden.value === "autor" ? "autor" : "titulo";
       const sentido = orden.value === "za" ? -1 : 1;
       visibles.sort((a,b) => sentido * String(a.recomendaciones[campo] || "").localeCompare(String(b.recomendaciones[campo] || ""), "es", {sensitivity:"base"}));
