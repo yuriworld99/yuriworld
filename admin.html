@@ -10,15 +10,29 @@
   </script>
   <title>Administración - YuriWorld</title>
   <link rel="stylesheet" href="css/style.css?v=5">
-  <link rel="stylesheet" href="css/admin.css?v=2">
+  <link rel="stylesheet" href="css/admin.css?v=3">
 </head>
 <body>
   <main class="admin">
     <h1>Panel de administración</h1>
-    <p id="estado-admin">Comprobando permisos...</p>
+    <p id="estado-admin" role="status">Comprobando permisos...</p>
 
     <div id="contenido-admin" hidden>
-      <nav class="admin-pestanas">
+      <nav class="admin-secciones" aria-label="Administración">
+        <button type="button" data-seccion="resumen" aria-pressed="false">Resumen</button>
+        <button type="button" data-seccion="denuncias" aria-pressed="true">Denuncias</button>
+      </nav>
+      <section id="admin-resumen" hidden aria-labelledby="admin-resumen-titulo">
+        <h2 id="admin-resumen-titulo">Resumen administrativo</h2>
+        <div class="admin-indicadores">
+          <p>Pendientes: <strong id="resumen-pendiente">—</strong></p>
+          <p>Revisadas: <strong id="resumen-revisada">—</strong></p>
+          <p>Descartadas: <strong id="resumen-descartada">—</strong></p>
+        </div>
+        <p>Los indicadores corresponden a las denuncias registradas.</p>
+      </section>
+      <section id="admin-denuncias" aria-label="Denuncias">
+      <nav class="admin-pestanas" aria-label="Estado de denuncias">
         <button type="button" class="admin-pestana activa" data-estado="pendiente">
           Pendientes (<span id="conteo-pendiente">0</span>)
         </button>
@@ -30,7 +44,8 @@
         </button>
       </nav>
 
-      <section id="lista-denuncias">Cargando denuncias...</section>
+      <section id="lista-denuncias" aria-live="polite">Cargando denuncias...</section>
+      </section>
     </div>
   </main>
 
@@ -38,7 +53,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/supabase.js"></script>
-  <script src="js/admin.js"></script>
+  <script src="js/admin.js?v=3"></script>
   <script src="js/tema.js"></script>
 </body>
 </html>
