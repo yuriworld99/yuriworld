@@ -127,6 +127,34 @@
   let leerPreferencias=()=>({mostrar:false,creadores:[]}), restaurarPreferencias=()=>{};
   nav.before(controles);
   if(esMia){
+    const claveColecciones="yw_colecciones_v1:"+id;
+    let colecciones=[];
+    try{const x=JSON.parse(localStorage.getItem(claveColecciones)||"[]");if(Array.isArray(x))colecciones=x.filter(c=>c&&typeof c.id==="string"&&typeof c.nombre==="string"&&typeof c.descripcion==="string"&&Array.isArray(c.obras));}catch(e){}
+    const panel=document.createElement("section");panel.className="bib-controles";
+    const h=document.createElement("h2");h.textContent="Mis colecciones privadas";panel.append(h);
+    const nombre=document.createElement("input");nombre.maxLength=80;nombre.placeholder="Nombre de colección";nombre.setAttribute("aria-label","Nombre de colección");
+    const descripcion=document.createElement("textarea");descripcion.maxLength=500;descripcion.placeholder="Descripción opcional";descripcion.setAttribute("aria-label","Descripción de colección");
+    const crear=document.createElement("button");crear.type="button";crear.className="bib-btn";crear.textContent="Crear colección";
+    const listado=document.createElement("div");
+    function guardarColecciones(n){try{localStorage.setItem(claveColecciones,JSON.stringify(n));colecciones=n;renderColecciones();return true;}catch(e){alert("No se pudieron guardar las colecciones.");return false;}}
+    function renderColecciones(){
+      listado.replaceChildren();
+      for(const c of colecciones){
+        const d=document.createElement("details"),s=document.createElement("summary");s.textContent=c.nombre+" ("+c.obras.length+")";d.append(s);
+        const p=document.createElement("p");p.textContent=c.descripcion;d.append(p);
+        const selector=document.createElement("select");selector.setAttribute("aria-label","Obra para "+c.nombre);selector.add(new Option("Elegir obra",""));
+        for(const f of filas){const r=f.recomendaciones;if(!c.obras.includes(String(r.id)))selector.add(new Option(r.titulo,String(r.id)));}
+        function boton(t,fn){const b=document.createElement("button");b.type="button";b.className="bib-btn";b.textContent=t;b.addEventListener("click",fn);d.append(b);}
+        d.append(selector);boton("Añadir obra",()=>{if(selector.value)guardarColecciones(colecciones.map(x=>x.id===c.id?{...x,obras:[...x.obras,selector.value]}:x));});
+        for(const obra of c.obras){const r=filas.find(f=>String(f.recomendaciones.id)===obra)?.recomendaciones;const a=document.createElement("a");a.href="recomendacion.html?id="+encodeURIComponent(obra);a.textContent=r?.titulo||"Obra "+obra;d.append(a);boton("Quitar "+a.textContent,()=>guardarColecciones(colecciones.map(x=>x.id===c.id?{...x,obras:x.obras.filter(o=>o!==obra)}:x)));}
+        boton("Editar colección",()=>{const n=prompt("Nombre",c.nombre);if(n===null||!n.trim()||n.trim().length>80)return;const desc=prompt("Descripción",c.descripcion);if(desc===null||desc.length>500)return;guardarColecciones(colecciones.map(x=>x.id===c.id?{...x,nombre:n.trim(),descripcion:desc}:x));});
+        boton("Eliminar colección",()=>{if(confirm("¿Eliminar "+c.nombre+"? Las obras permanecerán en tu biblioteca."))guardarColecciones(colecciones.filter(x=>x.id!==c.id));});listado.append(d);
+      }
+    }
+    crear.addEventListener("click",()=>{const n=nombre.value.trim();if(!n||colecciones.length>=100)return;if(guardarColecciones([...colecciones,{id:crypto.randomUUID(),nombre:n,descripcion:descripcion.value.trim(),obras:[]}])){nombre.value="";descripcion.value="";}});
+    panel.append(nombre,descripcion,crear,listado);renderColecciones();nav.before(panel);
+  }
+  if(esMia){
     const panel=document.createElement("section");panel.className="bib-controles";
     const titulo=document.createElement("h2");titulo.textContent="Creadores y destacados";panel.append(titulo);
     const clave="yw_fav_preferencias_v1:"+id;
