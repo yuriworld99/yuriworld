@@ -283,6 +283,56 @@
     return caja;
   }
 
+  const claveNotas="yw_admin_notas_v1:"+sesion.user.id;
+  const maxNota=2000, maxNotas=1000;
+  function leerNotas(){
+    const raw=localStorage.getItem(claveNotas);
+    const datos=raw===null?[]:JSON.parse(raw);
+    if(!Array.isArray(datos)||datos.length>maxNotas||datos.some(n=>!n||typeof n.id!=="string"||typeof n.denuncia!=="string"||n.autor!==sesion.user.id||typeof n.texto!=="string"||!n.texto.trim()||n.texto.length>maxNota||!Number.isFinite(Date.parse(n.creada))||!Number.isFinite(Date.parse(n.editada)))||new Set(datos.map(n=>n.id)).size!==datos.length)throw Error("Notas inválidas");
+    return datos;
+  }
+  function crearNotas(denuncia){
+    const caja=document.createElement("details");caja.className="den-notas";
+    const resumen=document.createElement("summary");resumen.textContent="Notas administrativas privadas (locales)";
+    caja.append(resumen);
+    const cuerpo=document.createElement("div");caja.append(cuerpo);
+    const turno=solicitud;
+    const vigente=()=>autorizado&&turno===solicitud&&caja.isConnected;
+    function mostrar(){
+      cuerpo.replaceChildren();
+      if(!vigente())return;
+      let notas;
+      try{notas=leerNotas();}catch{cuerpo.append(crearParrafo("","No se pudieron leer las notas locales. No se sobrescribirán los datos."));return;}
+      const aviso=crearParrafo("","");aviso.setAttribute("role","status");
+      const entrada=document.createElement("textarea");entrada.maxLength=maxNota;entrada.rows=3;entrada.setAttribute("aria-label","Nueva nota administrativa");
+      function guardar(cambio){
+        if(!vigente())return false;
+        try{const siguientes=cambio(leerNotas());if(siguientes.length>maxNotas)throw Error("Límite");localStorage.setItem(claveNotas,JSON.stringify(siguientes));mostrar();return true;}
+        catch{aviso.textContent="No se pudo guardar el cambio local. Se conservaron los datos anteriores.";return false;}
+      }
+      cuerpo.append(crearParrafo("","Solo en este navegador y cuenta. Evitá incluir datos sensibles."),entrada,crearBoton("Añadir nota","",()=>{
+        const texto=entrada.value.trim();if(!texto||texto.length>maxNota){aviso.textContent="Ingresá una nota de 1 a 2000 caracteres.";return;}
+        const ahora=new Date().toISOString();
+        guardar(ns=>[...ns,{id:crypto.randomUUID(),denuncia:String(denuncia.id),autor:sesion.user.id,texto,creada:ahora,editada:ahora}]);
+      }),aviso);
+      for(const nota of notas.filter(n=>n.denuncia===String(denuncia.id))){
+        const item=document.createElement("div");item.className="den-nota";
+        const texto=crearParrafo("den-nota-texto",nota.texto);
+        item.append(texto,crearParrafo("","Autor: "+nota.autor+" · Creada: "+new Date(nota.creada).toLocaleString("es")+" · Editada: "+new Date(nota.editada).toLocaleString("es")));
+        item.append(crearBoton("Editar nota","",()=>{
+          if(!vigente()||item.querySelector("textarea"))return;
+          const editor=document.createElement("textarea");editor.value=nota.texto;editor.maxLength=maxNota;editor.setAttribute("aria-label","Editar nota administrativa");
+          const acciones=document.createElement("div");
+          acciones.append(crearBoton("Guardar nota","",()=>{const t=editor.value.trim();if(!t||t.length>maxNota){aviso.textContent="Ingresá una nota de 1 a 2000 caracteres.";return;}guardar(ns=>ns.map(n=>n.id===nota.id?{...n,texto:t,editada:new Date().toISOString()}:n));}),crearBoton("Cancelar edición","",()=>{editor.remove();acciones.remove();}));
+          item.append(editor,acciones);
+        }),crearBoton("Eliminar nota","",()=>{if(vigente()&&confirm("¿Eliminar esta nota local?"))guardar(ns=>ns.filter(n=>n.id!==nota.id));}));
+        cuerpo.append(item);
+      }
+    }
+    caja.addEventListener("toggle",()=>{if(caja.open)mostrar();});
+    return caja;
+  }
+
   function crearDenuncia(denuncia, objeto, nombres) {
     const tarjeta = document.createElement("article");
     tarjeta.className = "denuncia";
@@ -362,6 +412,7 @@
     }
 
     tarjeta.appendChild(botones);
+    tarjeta.appendChild(crearNotas(denuncia));
     return tarjeta;
   }
 
