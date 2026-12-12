@@ -87,7 +87,7 @@
     for(const [k,v] of Object.entries(guardado)) if(v && typeof v.nota==="string" && v.nota.length<=2000 && Number.isInteger(v.puntuacion) && v.puntuacion>=0 && v.puntuacion<=10 && estadoValido(v.estado) && progresoValido(v.progreso) && seguimientoValido(v.seguimiento) && favoritoValido(v.favorito) && organizacionValida(v.organizacion)) personales[k]=v;
   } catch(e) {}
   function guardarPersonal(nuevo){
-    try {localStorage.setItem(clavePersonal,JSON.stringify(nuevo));personales=nuevo;return true;}
+    try {localStorage.setItem(clavePersonal,JSON.stringify(nuevo));personales=nuevo;actualizarHistorial();return true;}
     catch(e){alert("No se pudieron guardar los datos locales.");return false;}
   }
   let pagina = memoria && Number.isInteger(memoria.pagina) ? Math.max(0,memoria.pagina) : 0;
@@ -126,6 +126,38 @@
   const preferenciasValidas=p=>p&&typeof p.mostrar==="boolean"&&Array.isArray(p.creadores)&&p.creadores.length<=500&&p.creadores.every(x=>x&&["autor","artista"].includes(x.tipo)&&typeof x.nombre==="string"&&x.nombre.trim()&&x.nombre.length<=100);
   let leerPreferencias=()=>({mostrar:false,creadores:[]}), restaurarPreferencias=()=>{};
   nav.before(controles);
+  let actualizarHistorial=()=>{};
+  if(esMia){
+    const panel=document.createElement("details");panel.className="bib-controles";
+    const resumen=document.createElement("summary");resumen.textContent="Mi historial de actividad (privado)";
+    const listaHistorial=document.createElement("div");
+    const mas=document.createElement("button");mas.type="button";mas.textContent="Mostrar más actividad";
+    let limite=50;
+    actualizarHistorial=()=>{
+      if(!panel.open)return;
+      const obras=new Map(filas.map(f=>[String(f.recomendaciones.id),f.recomendaciones.titulo]));
+      const eventos=[];
+      for(const [obra,r] of Object.entries(personales)){
+        const s=r.seguimiento;if(!s)continue;
+        for(const h of s.historial)eventos.push({obra,fecha:h.fecha,texto:"Progreso: "+h.progreso.actual+"/"+(h.progreso.total||"?")+" "+unidades[h.progreso.unidad]});
+        for(const h of s.sesiones)eventos.push({obra,fecha:h.fecha,texto:"Sesión: "+h.minutos+" min · "+h.cantidad+" "+unidades[h.unidad]});
+        for(const h of s.ciclos||[]){eventos.push({obra,fecha:h.inicio,texto:"Inicio de relectura"});if(h.fin)eventos.push({obra,fecha:h.fin,texto:"Fin de relectura"});}
+      }
+      eventos.sort((a,b)=>b.fecha.localeCompare(a.fecha));
+      listaHistorial.replaceChildren();
+      let fecha="";
+      for(const e of eventos.slice(0,limite)){
+        if(fecha!==e.fecha){fecha=e.fecha;const h=document.createElement("h3");h.textContent=fecha;listaHistorial.append(h);}
+        const p=document.createElement("p"),a=document.createElement("a");a.href="recomendacion.html?id="+encodeURIComponent(e.obra);a.textContent=obras.get(e.obra)||"Obra "+e.obra;p.append(a,document.createTextNode(" · "+e.texto));listaHistorial.append(p);
+      }
+      if(!eventos.length)listaHistorial.textContent="Todavía no hay actividad registrada.";
+      mas.hidden=eventos.length<=limite;
+    };
+    mas.onclick=()=>{limite+=50;actualizarHistorial();};
+    panel.addEventListener("toggle",actualizarHistorial);
+    panel.append(resumen,listaHistorial,mas);nav.before(panel);
+  }
+
   if(esMia){
     const claveColecciones="yw_colecciones_v1:"+id;
     let colecciones=[];
