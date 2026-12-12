@@ -953,6 +953,24 @@ botonVolver.addEventListener("click", function () {
 
 botonCompartir.addEventListener("click", compartirPerfil);
 
+function mostrarDestacadosLocales(contenido, perfilId, sesion) {
+  const esPropio=!!sesion && sesion.user.id===perfilId;
+  if(esPropio){
+    try{
+      const p=JSON.parse(localStorage.getItem("yw_fav_preferencias_v1:"+perfilId)||"{}");
+      if(p.mostrar===true){
+        const datos=JSON.parse(localStorage.getItem("yw_bib_personal_v1:"+perfilId)||"{}");
+        const destacados=document.createElement("section");destacados.id="perfil-destacados-locales";
+        const h=document.createElement("h2");h.textContent="Mis favoritos destacados (solo visibles para mí)";destacados.append(h);
+        for(const [id,v] of Object.entries(datos).filter(([id,v])=>/^[a-zA-Z0-9_-]{1,128}$/.test(id)&&v?.favorito===true&&v.destacado===true&&typeof v.tituloDestacado==="string").slice(0,20)){
+          const a=document.createElement("a");a.href="recomendacion.html?id="+encodeURIComponent(id);a.textContent=v.tituloDestacado;const fila=document.createElement("div");fila.append(a);destacados.append(fila);
+        }
+        const enlace=document.createElement("a");enlace.href="biblioteca.html";enlace.textContent="Gestionar favoritos";destacados.append(enlace);contenido.prepend(destacados);
+      }
+    }catch(e){}
+  }
+}
+
 async function iniciar() {
   const { data: datosSesion } = await supabaseClient.auth.getSession();
   sesion = datosSesion.session;
@@ -1030,20 +1048,7 @@ async function iniciar() {
 
   estado.hidden = true;
   contenido.hidden = false;
-  if(esPropio){
-    try{
-      const p=JSON.parse(localStorage.getItem("yw_fav_preferencias_v1:"+perfilId)||"{}");
-      if(p.mostrar===true){
-        const datos=JSON.parse(localStorage.getItem("yw_bib_personal_v1:"+perfilId)||"{}");
-        const destacados=document.createElement("section");destacados.id="perfil-destacados-locales";
-        const h=document.createElement("h2");h.textContent="Mis favoritos destacados (solo visibles para mí)";destacados.append(h);
-        for(const [id,v] of Object.entries(datos).filter(([id,v])=>/^[a-zA-Z0-9_-]{1,128}$/.test(id)&&v?.favorito===true&&v.destacado===true&&typeof v.tituloDestacado==="string").slice(0,20)){
-          const a=document.createElement("a");a.href="recomendacion.html?id="+encodeURIComponent(id);a.textContent=v.tituloDestacado;const fila=document.createElement("div");fila.append(a);destacados.append(fila);
-        }
-        const enlace=document.createElement("a");enlace.href="biblioteca.html";enlace.textContent="Gestionar favoritos";destacados.append(enlace);contenido.prepend(destacados);
-      }
-    }catch(e){}
-  }
+  mostrarDestacadosLocales(contenido, perfilId, sesion);
 
   window.addEventListener("scroll", actualizarBarra, { passive: true });
   actualizarBarra();
