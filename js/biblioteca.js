@@ -108,6 +108,50 @@
   vista.addEventListener("change",pintar);
   controles.append(buscar, orden, vista);
   nav.before(controles);
+  if(esMia){
+    const copias=document.createElement("div");
+    copias.className="bib-estados bib-controles";
+    const estado=document.createElement("p");
+    estado.setAttribute("role","status");
+    const exportar=document.createElement("button");
+    exportar.type="button";exportar.className="bib-btn";exportar.textContent="Exportar copia JSON";
+    const importar=document.createElement("button");
+    importar.type="button";importar.className="bib-btn";importar.textContent="Importar copia JSON";
+    const archivo=document.createElement("input");
+    archivo.type="file";archivo.accept=".json,application/json";archivo.hidden=true;
+    archivo.setAttribute("aria-label","Archivo de copia JSON");
+    exportar.addEventListener("click",()=>{
+      const copia={formato:"yuriworld-biblioteca-personal",version:1,cuenta:id,fecha:new Date().toISOString(),datos:personales};
+      const url=URL.createObjectURL(new Blob([JSON.stringify(copia,null,2)],{type:"application/json"}));
+      const a=document.createElement("a");a.href=url;a.download="yuriworld-biblioteca-"+new Date().toISOString().slice(0,10)+".json";
+      document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+      estado.textContent="Copia preparada. Contiene notas y puntuaciones privadas, sin cifrar.";
+    });
+    importar.addEventListener("click",()=>archivo.click());
+    archivo.addEventListener("change",async()=>{
+      const file=archivo.files[0];archivo.value="";
+      if(!file)return;
+      importar.disabled=true;
+      try{
+        if(file.size>10*1024*1024)throw new Error("Archivo demasiado grande (máximo 10 MB).");
+        const copia=JSON.parse(await file.text());
+        if(!copia||copia.formato!=="yuriworld-biblioteca-personal"||copia.version!==1||copia.cuenta!==id||!copia.datos||typeof copia.datos!=="object"||Array.isArray(copia.datos))throw new Error("Formato, versión o cuenta incorrectos.");
+        const entradas=Object.entries(copia.datos);
+        const nuevo=Object.assign(Object.create(null),personales);
+        let conflictos=0;
+        for(const [k,v] of entradas){
+          if(!/^[a-zA-Z0-9_-]{1,128}$/.test(k)||!v||typeof v.nota!=="string"||v.nota.length>2000||!Number.isInteger(v.puntuacion)||v.puntuacion<0||v.puntuacion>10)throw new Error("Datos personales inválidos.");
+          if(Object.hasOwn(personales,k)&&(personales[k].nota!==v.nota||personales[k].puntuacion!==v.puntuacion))conflictos++;
+          nuevo[k]={nota:v.nota,puntuacion:v.puntuacion};
+        }
+        if(!confirm("Importar "+entradas.length+" registros locales. Se reemplazarán "+conflictos+" registros diferentes. Los demás se conservarán. Los cambios sin guardar se perderán.")){estado.textContent="Importación cancelada.";return;}
+        if(!guardarPersonal(nuevo)){estado.textContent="No se pudo recuperar la copia.";return;}
+        pintar();estado.textContent="Copia recuperada: "+entradas.length+" registros.";
+      }catch(e){estado.textContent="Copia rechazada: "+(e instanceof SyntaxError?"JSON inválido.":e.message);}
+      finally{importar.disabled=false;}
+    });
+    copias.append(exportar,importar,archivo,estado);controles.after(copias);
+  }
   buscar.addEventListener("input", () => {pagina=0;pintar();});
   orden.addEventListener("change", () => {pagina=0;pintar();});
   const normalizar = valor => String(valor || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
