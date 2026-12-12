@@ -56,12 +56,14 @@
   let solicitud = 0;
   let solicitudConteos = 0;
   let limpiarHistorialSesion=()=>{};
+  let limpiarCatalogoSesion=()=>{};
   function cerrarPanel() {
     autorizado = false;
     solicitud++;
     solicitudConteos++;
     lista.replaceChildren();
     limpiarHistorialSesion();
+    limpiarCatalogoSesion();
     contenido.hidden = true;
     estado.hidden = false;
     estado.textContent = "La sesión cambió. Recargá la página para comprobar los permisos.";
@@ -78,6 +80,37 @@
     });
   });
 
+  const catalogo=document.createElement("section");catalogo.id="admin-catalogo";catalogo.hidden=true;catalogo.setAttribute("aria-label","Catálogo administrativo");
+  const navCatalogo=crearBoton("Catálogo","",()=>abrirCatalogo());navCatalogo.dataset.seccion="catalogo";navCatalogo.setAttribute("aria-pressed","false");
+  contenido.querySelector("nav").append(navCatalogo);contenido.append(catalogo);
+  const tituloCatalogo=document.createElement("h2");tituloCatalogo.textContent="Gestión del catálogo";
+  const estadoCatalogo=crearParrafo("","");estadoCatalogo.setAttribute("role","status");
+  const recargarCatalogo=crearBoton("Recargar catálogo","",()=>cargarCatalogo());
+  catalogo.append(tituloCatalogo,crearParrafo("","Consulta administrativa de solo lectura. La edición todavía no está habilitada."),recargarCatalogo,estadoCatalogo);
+  let turnoCatalogo=0;
+  function cerrarCatalogo(){turnoCatalogo++;catalogo.hidden=true;catalogo.removeAttribute("aria-busy");estadoCatalogo.textContent="";recargarCatalogo.disabled=false;}
+  limpiarCatalogoSesion=cerrarCatalogo;
+  function abrirCatalogo(){
+    if(!autorizado)return;
+    document.querySelectorAll("[data-seccion]").forEach(b=>b.setAttribute("aria-pressed",String(b===navCatalogo)));
+    for(const id of ["admin-resumen","admin-denuncias","admin-historial"]){const s=document.getElementById(id);if(s)s.hidden=true;}
+    catalogo.hidden=false;cargarCatalogo();
+  }
+  async function cargarCatalogo(){
+    if(!autorizado||catalogo.hidden)return;
+    const turno=++turnoCatalogo;catalogo.setAttribute("aria-busy","true");recargarCatalogo.disabled=true;estadoCatalogo.textContent="Cargando catálogo...";
+    try{
+      const {count,error}=await supabaseClient.from("recomendaciones").select("id",{count:"exact",head:true});
+      if(turno!==turnoCatalogo||!autorizado||catalogo.hidden)return;
+      if(error||!Number.isSafeInteger(count)||count<0)throw Error("Conteo no disponible");
+      estadoCatalogo.textContent=count===0?"El catálogo está vacío.":count+" obras registradas.";
+    }catch{
+      if(turno===turnoCatalogo&&autorizado&&!catalogo.hidden)estadoCatalogo.textContent="No se pudo cargar el catálogo. Intentá nuevamente.";
+    }finally{
+      if(turno===turnoCatalogo&&autorizado&&!catalogo.hidden){catalogo.removeAttribute("aria-busy");recargarCatalogo.disabled=false;}
+    }
+  }
+  document.querySelectorAll('[data-seccion="resumen"],[data-seccion="denuncias"]').forEach(b=>b.addEventListener("click",cerrarCatalogo));
   const controles = document.createElement("div");
   controles.className = "admin-secciones";
   const orden = document.createElement("select");
@@ -262,7 +295,7 @@
     document.querySelectorAll("[data-seccion]").forEach(b=>b.setAttribute("aria-pressed",String(b===navHistorial)));
     document.getElementById("admin-resumen").hidden=true;
     document.getElementById("admin-denuncias").hidden=true;
-    historial.hidden=false;idHistorial.value=id;aplicarHistorial();
+    cerrarCatalogo();historial.hidden=false;idHistorial.value=id;aplicarHistorial();
   }
   function renderHistorial(){
     if(!autorizado||historial.hidden)return;
