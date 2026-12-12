@@ -674,6 +674,12 @@ const assert=require('node:assert/strict');
     return {select(fields,opts){head=!!opts?.head;return this;},eq(k,v){if(k==='estado')state=v;else filters[k]=v;return this;},ilike(k,v){filters.search=v.slice(1,-1);return this;},gte(k,v){filters.from=v;return this;},lt(k,v){filters.to=v;return this;},order(k,o){ascending=o.ascending;return this;},update(value){patch=value;return this;},
      async maybeSingle(){return {data:mode==='user'?null:{user_id:'u'},error:mode==='permissionError'?{}:null};},
      async range(start,end){
+      if(table==='recomendaciones'){
+       if(mode==='catalogListError')return {error:{},data:null};
+       if(mode==='catalogPageRace')await new Promise(r=>window.releaseCatalogPage=r);
+       const total=mode==='catalogPages'?103:12;
+       return {data:Array.from({length:total},(_,i)=>({id:String(i),titulo:'Obra '+i,autor:i===0?'<img src=x onerror=alert(1)>':'Autora',generos:['Romance','Drama'],portada_url:i===0?'javascript:alert(1)':i===1?'https://covers.test/cover.png':null,sinopsis:'Sinopsis '+i,seccion:'lecturas',es_18:false,created_at:'2026-01-01'})).slice(start,end+1)};
+      }
       if(mode==='groupPages')return {data:Array.from({length:103},(_,i)=>({id:String(i),tipo:'perfil',objeto_id:i===0||i===102?'shared':String(i),motivo:i===102?'acoso':'otro',denunciante_id:String(i),detalle:'Grupo pagina '+i,estado:state,created_at:'2026-01-01'})).slice(start,end+1)};
       if(mode==='groups')return {data:[{tipo:'perfil',objeto_id:'same',motivo:'otro',denunciante_id:'a'},{tipo:'perfil',objeto_id:'same',motivo:'otro',denunciante_id:'b'},{tipo:'perfil',objeto_id:'same',motivo:'otro',denunciante_id:'c'},{tipo:'perfil',objeto_id:'same',motivo:'otro',denunciante_id:'c'},{tipo:'comentario',objeto_id:'same',motivo:'acoso',denunciante_id:'a'},{tipo:'perfil',objeto_id:'other',motivo:'spam',denunciante_id:'a'}].map((r,i)=>({...r,id:String(i),detalle:'Grupo '+i,estado:state,created_at:'2026-01-01'})).slice(start,end+1)};
       if(mode.startsWith('volume:')){
@@ -705,7 +711,7 @@ const assert=require('node:assert/strict');
      then(resolve){
       if(patch){window.resolutionUpdates.push(patch);const done=()=>resolve({error:window.resolutionError?{message:'simulated'}:null});if(window.resolutionPause){window.releaseResolution=done;return;}done();return;}
       if(table==='recomendaciones'&&head){
-       const done=()=>resolve({count:mode==='catalogEmpty'?0:12,error:mode==='catalogError'?{}:null});
+       const done=()=>resolve({count:mode==='catalogEmpty'?0:mode==='catalogPages'?103:12,error:mode==='catalogError'?{}:null});
        if(mode==='catalogRace'){window.releaseCatalog=done;return;}done();return;
       }
       if(mode==='countRace'&&head&&state==='pendiente'){
@@ -786,6 +792,41 @@ const assert=require('node:assert/strict');
   assert.equal(await admin.locator('#admin-catalogo').isVisible(),false);
   assert.equal(await admin.locator('#admin-catalogo [role=status]').textContent(),'');
  }
+ await abrirAdmin('catalogPages');
+ await admin.locator('#contenido-admin').waitFor();
+ await admin.getByRole('button',{name:'Catálogo',exact:true}).click();
+ await admin.locator('#catalogo-pagina').filter({hasText:'Página 1 de 3'}).waitFor();
+ assert.equal(await admin.locator('.catalogo-obra').count(),50);
+ assert.equal(await admin.locator('.catalogo-obra').first().locator('img').count(),0);
+ assert.match(await admin.locator('.catalogo-obra').first().textContent(),/<img src=x/);
+ await admin.getByRole('button',{name:'Vista de cuadrícula'}).click();
+ assert.equal(await admin.locator('#catalogo-obras').getAttribute('class'),'catalogo-cuadricula');
+ await admin.getByRole('button',{name:'Vista de lista'}).click();
+ await admin.getByRole('button',{name:'Página siguiente del catálogo'}).click();
+ await admin.locator('#catalogo-pagina').filter({hasText:'Página 2 de 3'}).waitFor();
+ assert.equal(await admin.locator('.catalogo-obra').count(),50);
+ await admin.getByRole('button',{name:'Ver ficha de Obra 50',exact:true}).click();
+ await admin.locator('#catalogo-ficha').filter({hasText:'Sinopsis 50'}).waitFor();
+ assert.equal(await admin.locator('#catalogo-obras').isVisible(),false);
+ await admin.getByRole('button',{name:'Volver al listado'}).click();
+ assert.equal(await admin.locator('#catalogo-obras').isVisible(),true);
+ await admin.getByRole('button',{name:'Página siguiente del catálogo'}).click();
+ await admin.locator('#catalogo-pagina').filter({hasText:'Página 3 de 3'}).waitFor();
+ assert.equal(await admin.locator('.catalogo-obra').count(),3);
+ assert.equal(await admin.getByRole('button',{name:'Página siguiente del catálogo'}).isDisabled(),true);
+ await admin.getByRole('button',{name:'Página anterior del catálogo'}).click();
+ await admin.locator('#catalogo-pagina').filter({hasText:'Página 2 de 3'}).waitFor();
+ assert.equal(await admin.locator('.catalogo-obra').count(),50);
+ await abrirAdmin('catalogListError');
+ await admin.locator('#contenido-admin').waitFor();
+ await admin.getByRole('button',{name:'Catálogo',exact:true}).click();
+ await admin.locator('#admin-catalogo [role=status]').filter({hasText:'No se pudo cargar el catálogo'}).waitFor();
+ await abrirAdmin('catalogPageRace');
+ await admin.locator('#contenido-admin').waitFor();
+ await admin.getByRole('button',{name:'Catálogo',exact:true}).click();
+ await admin.waitForFunction(()=>typeof window.releaseCatalogPage==='function');
+ await admin.evaluate(()=>{changeAdminSession('SIGNED_OUT',null);releaseCatalogPage();});
+ assert.equal(await admin.locator('#catalogo-obras').textContent(),'');
  console.log('Admin catalog authorization, navigation, states, responsive and stale responses passed');
  await abrirAdmin('countError');
  await admin.locator('#conteo-pendiente').filter({hasText:'—'}).waitFor();
