@@ -659,12 +659,14 @@ const assert=require('node:assert/strict');
  const fs=require('node:fs');
  let admin=await browser.newPage();
  await admin.route('**/*',r=>r.abort());
- async function abrirAdmin(mode){
+ await admin.route('https://admin.test/',r=>r.fulfill({contentType:'text/html',body:'<html><body></body></html>'}));
+ await admin.goto('https://admin.test/');
+ async function abrirAdmin(mode,account='u'){
   await admin.setContent(fs.readFileSync('admin.html','utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,''));
-  await admin.evaluate(mode=>{
+  await admin.evaluate(({mode,account})=>{
    window.adminCalls=[];window.volumeRanges=[];window.volumePause=false;window.releaseVolume=null;window.releaseOld=null;window.releaseCount=null;window.countCalls=0;
    window.supabaseClient={auth:{
-    async getSession(){return {data:{session:mode==='anon'?null:{user:{id:'u'}}},error:mode==='sessionError'?{}:null};},
+    async getSession(){return {data:{session:mode==='anon'?null:{user:{id:account}}},error:mode==='sessionError'?{}:null};},
     onAuthStateChange(fn){window.changeAdminSession=fn;}
    },from(table){
     adminCalls.push(table);
@@ -672,6 +674,7 @@ const assert=require('node:assert/strict');
     return {select(fields,opts){head=!!opts?.head;return this;},eq(k,v){if(k==='estado')state=v;else filters[k]=v;return this;},ilike(k,v){filters.search=v.slice(1,-1);return this;},gte(k,v){filters.from=v;return this;},lt(k,v){filters.to=v;return this;},order(k,o){ascending=o.ascending;return this;},update(){return this;},
      async maybeSingle(){return {data:mode==='user'?null:{user_id:'u'},error:mode==='permissionError'?{}:null};},
      async range(start,end){
+      if(mode==='groupPages')return {data:Array.from({length:103},(_,i)=>({id:String(i),tipo:'perfil',objeto_id:i===0||i===102?'shared':String(i),motivo:i===102?'acoso':'otro',denunciante_id:String(i),detalle:'Grupo pagina '+i,estado:state,created_at:'2026-01-01'})).slice(start,end+1)};
       if(mode==='groups')return {data:[{tipo:'perfil',objeto_id:'same',motivo:'otro',denunciante_id:'a'},{tipo:'perfil',objeto_id:'same',motivo:'otro',denunciante_id:'b'},{tipo:'perfil',objeto_id:'same',motivo:'otro',denunciante_id:'c'},{tipo:'perfil',objeto_id:'same',motivo:'otro',denunciante_id:'c'},{tipo:'comentario',objeto_id:'same',motivo:'acoso',denunciante_id:'a'},{tipo:'perfil',objeto_id:'other',motivo:'spam',denunciante_id:'a'}].map((r,i)=>({...r,id:String(i),detalle:'Grupo '+i,estado:state,created_at:'2026-01-01'})).slice(start,end+1)};
       if(mode.startsWith('volume:')){
        window.volumeRanges.push([start,end]);
@@ -708,7 +711,7 @@ const assert=require('node:assert/strict');
      }
     };
    }};
-  },mode);
+  },{mode,account});
   await admin.addScriptTag({path:'js/admin.js'});
  }
  for(const [mode,msg] of [['anon','Iniciá sesión'],['user','solo para administradores'],['sessionError','comprobar la sesión'],['permissionError','comprobar los permisos']]){
@@ -839,6 +842,13 @@ const assert=require('node:assert/strict');
  await admin.locator('.den-grupo').nth(1).getByLabel('Prioridad manual local').selectOption('3');
  await admin.waitForFunction(()=>document.querySelector('.den-grupo summary')?.textContent.includes('manual local: Urgente'));
  assert.equal(await admin.evaluate(()=>JSON.parse(localStorage.getItem('yw_admin_prioridades_v1:u'))[0][1]),3);
+ await admin.reload();
+ await abrirAdmin('groups','other-admin');
+ await admin.waitForFunction(()=>document.querySelectorAll('.denuncia').length===6);
+ await admin.getByLabel('Agrupar por contenido').check();
+ await admin.waitForFunction(()=>document.querySelector('.den-grupo summary')?.textContent.includes('orientativa: Alta'));
+ assert.equal(await admin.evaluate(()=>localStorage.getItem('yw_admin_prioridades_v1:other-admin')),null);
+ await admin.reload();
  await abrirAdmin('groups');
  await admin.waitForFunction(()=>document.querySelectorAll('.denuncia').length===6);
  await admin.getByLabel('Agrupar por contenido').check();
@@ -849,6 +859,29 @@ const assert=require('node:assert/strict');
  assert.deepEqual(await admin.evaluate(()=>JSON.parse(localStorage.getItem('yw_admin_prioridades_v1:u'))),[]);
  await admin.getByLabel('Agrupar por contenido').uncheck();
  await admin.waitForFunction(()=>document.querySelectorAll('.den-grupo').length===0&&document.querySelectorAll('.denuncia').length===6);
+ await admin.evaluate(()=>localStorage.setItem('yw_admin_prioridades_v1:u','{broken'));
+ await abrirAdmin('groups');
+ await admin.waitForFunction(()=>document.querySelectorAll('.denuncia').length===6);
+ await admin.getByLabel('Agrupar por contenido').check();
+ await admin.waitForFunction(()=>document.querySelector('.den-grupo summary')?.textContent.includes('orientativa: Alta'));
+ await admin.locator('.den-grupo summary').first().click();
+ await admin.evaluate(()=>{window.originalSetItem=Storage.prototype.setItem;Storage.prototype.setItem=function(){throw new DOMException('quota','QuotaExceededError');};window.alert=()=>{};});
+ await admin.locator('.den-grupo').first().getByLabel('Prioridad manual local').selectOption('3');
+ assert.equal(await admin.locator('.den-grupo').first().getByLabel('Prioridad manual local').inputValue(),'');
+ assert.equal(await admin.evaluate(()=>localStorage.getItem('yw_admin_prioridades_v1:u')),'{broken');
+ await admin.evaluate(()=>{Storage.prototype.setItem=window.originalSetItem;localStorage.removeItem('yw_admin_prioridades_v1:u');});
+ await abrirAdmin('groupPages');
+ await admin.waitForFunction(()=>document.querySelectorAll('.denuncia').length===50);
+ await admin.getByLabel('Agrupar por contenido').check();
+ await admin.waitForFunction(()=>document.querySelectorAll('.den-grupo').length===50);
+ assert.match(await admin.locator('.den-grupo summary').first().textContent(),/2 denuncias.*Alta/);
+ await admin.getByRole('button',{name:'Siguiente',exact:true}).click();
+ await admin.waitForFunction(()=>document.querySelectorAll('.den-grupo').length===50&&document.querySelector('.den-grupo summary')?.textContent.includes('Normal'));
+ await admin.getByRole('button',{name:'Siguiente',exact:true}).click();
+ await admin.waitForFunction(()=>document.querySelectorAll('.den-grupo').length===2);
+ assert.equal(await admin.getByRole('button',{name:'Siguiente',exact:true}).isDisabled(),true);
+ await admin.getByRole('button',{name:'Anterior',exact:true}).click();
+ await admin.waitForFunction(()=>document.querySelectorAll('.den-grupo').length===50);
  await abrirAdmin('mixed');
  await admin.locator('.den-detalle').filter({hasText:'Caso 0'}).waitFor();
  for(const [scope,term,id] of [['contenido','Publicacion especial',0],['contenido','Comentario especial',1],['contenido','Recomendacion especial',2],['usuarios','Denunciante especial',3]]){
