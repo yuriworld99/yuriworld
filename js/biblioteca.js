@@ -129,7 +129,11 @@
   if(esMia){
     const claveColecciones="yw_colecciones_v1:"+id;
     let colecciones=[];
-    try{const x=JSON.parse(localStorage.getItem(claveColecciones)||"[]");if(Array.isArray(x))colecciones=x.filter(c=>c&&typeof c.id==="string"&&typeof c.nombre==="string"&&typeof c.descripcion==="string"&&Array.isArray(c.obras));}catch(e){}
+    const idValido=v=>typeof v==="string"&&/^[a-zA-Z0-9_-]{1,128}$/.test(v);
+    const valida=c=>c&&idValido(c.id)&&typeof c.nombre==="string"&&c.nombre.trim()&&c.nombre.length<=80&&typeof c.descripcion==="string"&&c.descripcion.length<=500&&Array.isArray(c.obras)&&c.obras.length<=10000&&c.obras.every(idValido)&&new Set(c.obras).size===c.obras.length&&(c.portada===undefined||c.portada===""||idValido(c.portada))&&(c.etiquetas===undefined||Array.isArray(c.etiquetas)&&c.etiquetas.length<=20&&c.etiquetas.every(t=>typeof t==="string"&&t.length<=40))&&(c.destacada===undefined||typeof c.destacada==="boolean");
+    let datosDanados=false;
+    try{const x=JSON.parse(localStorage.getItem(claveColecciones)||"[]");if(!Array.isArray(x))throw Error("Formato inválido");const vistos=new Set();for(const item of x){if(colecciones.length>=100||!valida(item)||vistos.has(item.id)){datosDanados=true;continue;}vistos.add(item.id);colecciones.push(item);}}catch(e){datosDanados=true;}
+
     const panel=document.createElement("section");panel.className="bib-controles";
     const h=document.createElement("h2");h.textContent="Mis colecciones privadas";panel.append(h);
     const nombre=document.createElement("input");nombre.maxLength=80;nombre.placeholder="Nombre de colección";nombre.setAttribute("aria-label","Nombre de colección");
@@ -140,8 +144,7 @@
     const exportar=document.createElement("button");exportar.textContent="Exportar colecciones JSON";exportar.type="button";
     const importar=document.createElement("input");importar.type="file";importar.accept=".json,application/json";importar.setAttribute("aria-label","Importar colecciones JSON");
     const aviso=document.createElement("p");aviso.setAttribute("aria-live","polite");
-    const idValido=v=>typeof v==="string"&&/^[a-zA-Z0-9_-]{1,128}$/.test(v);
-    const valida=c=>c&&idValido(c.id)&&typeof c.nombre==="string"&&c.nombre.trim()&&c.nombre.length<=80&&typeof c.descripcion==="string"&&c.descripcion.length<=500&&Array.isArray(c.obras)&&c.obras.length<=10000&&c.obras.every(idValido)&&new Set(c.obras).size===c.obras.length&&(c.portada===undefined||c.portada===""||idValido(c.portada))&&(c.etiquetas===undefined||Array.isArray(c.etiquetas)&&c.etiquetas.length<=20&&c.etiquetas.every(t=>typeof t==="string"&&t.length<=40))&&(c.destacada===undefined||typeof c.destacada==="boolean");
+    if(datosDanados)aviso.textContent="Se omitieron datos locales inválidos. El original se conserva hasta guardar cambios.";
     exportar.onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify({formato:"yuriworld-colecciones",version:1,cuenta:id,colecciones})],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="yuriworld-colecciones.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
     importar.onchange=async()=>{try{const archivo=importar.files[0];if(!archivo)return;if(archivo.size>10000000)throw Error("Archivo demasiado grande");const x=JSON.parse(await archivo.text());if(x.formato!=="yuriworld-colecciones"||x.version!==1||x.cuenta!==id||!Array.isArray(x.colecciones)||x.colecciones.length>100||!x.colecciones.every(valida)||new Set(x.colecciones.map(c=>c.id)).size!==x.colecciones.length)throw Error("Copia inválida o de otra cuenta");const mapa=new Map(colecciones.map(c=>[c.id,c]));for(const c of x.colecciones)mapa.set(c.id,{id:c.id,nombre:c.nombre,descripcion:c.descripcion,obras:c.obras,portada:c.portada||"",etiquetas:c.etiquetas||[],destacada:c.destacada===true});if(mapa.size>100)throw Error("Límite de colecciones");if(!confirm("Importar colecciones y reemplazar las que tengan el mismo identificador?"))return;aviso.textContent=guardarColecciones([...mapa.values()])?"Colecciones recuperadas.":"No se pudo guardar la copia.";}catch(e){aviso.textContent="Copia rechazada: "+e.message;}finally{importar.value="";}};
     const listado=document.createElement("div");
