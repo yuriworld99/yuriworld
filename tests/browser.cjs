@@ -671,7 +671,7 @@ const assert=require('node:assert/strict');
    },from(table){
     adminCalls.push(table);
     let state='',head=false,ascending=false,filters={},patch=null;
-    return {select(fields,opts){head=!!opts?.head;return this;},eq(k,v){if(k==='estado')state=v;else filters[k]=v;return this;},ilike(k,v){filters.search=v.slice(1,-1);return this;},gte(k,v){filters.from=v;return this;},lt(k,v){filters.to=v;return this;},order(k,o){ascending=o.ascending;return this;},update(){return this;},
+    return {select(fields,opts){head=!!opts?.head;return this;},eq(k,v){if(k==='estado')state=v;else filters[k]=v;return this;},ilike(k,v){filters.search=v.slice(1,-1);return this;},gte(k,v){filters.from=v;return this;},lt(k,v){filters.to=v;return this;},order(k,o){ascending=o.ascending;return this;},update(value){patch=value;return this;},
      async maybeSingle(){return {data:mode==='user'?null:{user_id:'u'},error:mode==='permissionError'?{}:null};},
      async range(start,end){
       if(mode==='groupPages')return {data:Array.from({length:103},(_,i)=>({id:String(i),tipo:'perfil',objeto_id:i===0||i===102?'shared':String(i),motivo:i===102?'acoso':'otro',denunciante_id:String(i),detalle:'Grupo pagina '+i,estado:state,created_at:'2026-01-01'})).slice(start,end+1)};
