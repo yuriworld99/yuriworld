@@ -227,9 +227,65 @@
   const resolviendo=new Set();
   function leerResoluciones(){
     const datos=JSON.parse(localStorage.getItem(claveResoluciones)||"[]");
-    if(!Array.isArray(datos)||datos.length>1000||datos.some(r=>!r||r.autor!==sesion.user.id||typeof r.denuncia!=="string"||!motivosResolucion[r.estado]||typeof r.motivo!=="string"||!r.motivo.trim()||r.motivo.length>1000||!Number.isFinite(Date.parse(r.fecha))))throw Error("Registro inválido");
+    if(!Array.isArray(datos)||datos.length>1000||datos.some(r=>!r||r.autor!==sesion.user.id||typeof r.denuncia!=="string"||!Object.hasOwn(motivosResolucion,r.estado)||!Object.hasOwn(motivosResolucion,r.anterior)||typeof r.motivo!=="string"||!r.motivo.trim()||r.motivo.length>1000||!Number.isFinite(Date.parse(r.fecha))))throw Error("Registro inválido");
     return datos;
   }
+  // Vista de solo lectura: conserva el formato y la clave de los registros existentes.
+  const historial=document.createElement("section");historial.id="admin-historial";historial.hidden=true;
+  historial.setAttribute("aria-label","Historial de resoluciones");
+  const navHistorial=crearBoton("Historial de resoluciones","",()=>abrirHistorial());
+  navHistorial.dataset.seccion="historial";navHistorial.setAttribute("aria-pressed","false");
+  contenido.querySelector("nav").append(navHistorial);
+  contenido.append(historial);
+  const tituloHistorial=document.createElement("h2");tituloHistorial.textContent="Historial de resoluciones";
+  const buscarHistorial=document.createElement("input");buscarHistorial.type="search";buscarHistorial.maxLength=120;buscarHistorial.setAttribute("aria-label","Buscar resoluciones");
+  const idHistorial=document.createElement("input");idHistorial.maxLength=120;idHistorial.setAttribute("aria-label","ID exacto de denuncia");
+  const estadosHistorial={pendiente:"Pendiente",revisada:"Revisada",descartada:"Descartada"};
+  const anteriorHistorial=filtro("Estado anterior",estadosHistorial);
+  const nuevoHistorial=filtro("Estado nuevo",estadosHistorial);
+  const inicioHistorial=document.createElement("input");inicioHistorial.type="date";inicioHistorial.setAttribute("aria-label","Resoluciones desde");
+  const finHistorial=document.createElement("input");finHistorial.type="date";finHistorial.setAttribute("aria-label","Resoluciones hasta");
+  const ordenHistorial=filtro("Orden del historial",{recientes:"Más recientes",antiguas:"Más antiguas"});ordenHistorial.remove(0);
+  const resultadosHistorial=document.createElement("div");resultadosHistorial.className="historial-resultados";
+  const estadoHistorial=crearParrafo("","");estadoHistorial.setAttribute("role","status");
+  let paginaHistorial=0;
+  const prevHistorial=crearBoton("Anterior historial","",()=>{if(paginaHistorial>0){paginaHistorial--;renderHistorial();}});
+  const nextHistorial=crearBoton("Siguiente historial","",()=>{paginaHistorial++;renderHistorial();});
+  const aplicarHistorial=()=>{paginaHistorial=0;renderHistorial();};
+  const filtrosHistorial=document.createElement("div");filtrosHistorial.className="admin-secciones";filtrosHistorial.style.flexWrap="wrap";
+  filtrosHistorial.append(buscarHistorial,idHistorial,anteriorHistorial,nuevoHistorial,inicioHistorial,finHistorial,ordenHistorial,crearBoton("Filtrar historial","",aplicarHistorial),crearBoton("Limpiar historial","",()=>{buscarHistorial.value=idHistorial.value=anteriorHistorial.value=nuevoHistorial.value=inicioHistorial.value=finHistorial.value="";ordenHistorial.value="recientes";aplicarHistorial();}));
+  historial.append(tituloHistorial,crearParrafo("","Solo registros locales de esta cuenta y navegador. No constituye una auditoría completa."),filtrosHistorial,prevHistorial,nextHistorial,estadoHistorial,resultadosHistorial);
+  function abrirHistorial(id=""){
+    if(!autorizado)return;
+    document.querySelectorAll("[data-seccion]").forEach(b=>b.setAttribute("aria-pressed",String(b===navHistorial)));
+    document.getElementById("admin-resumen").hidden=true;
+    document.getElementById("admin-denuncias").hidden=true;
+    historial.hidden=false;idHistorial.value=id;aplicarHistorial();
+  }
+  function renderHistorial(){
+    if(!autorizado||historial.hidden)return;
+    resultadosHistorial.replaceChildren();prevHistorial.disabled=nextHistorial.disabled=true;
+    if(inicioHistorial.value&&finHistorial.value&&inicioHistorial.value>finHistorial.value){estadoHistorial.textContent="Intervalo de fechas inválido.";return;}
+    let datos;
+    try{datos=leerResoluciones();}catch{estadoHistorial.textContent="Historial local inaccesible. Los registros se conservaron.";return;}
+    const normal=s=>String(s).normalize("NFC").toLocaleLowerCase("es");
+    const q=normal(buscarHistorial.value.trim());
+    const desde=inicioHistorial.value?new Date(inicioHistorial.value+"T00:00:00").getTime():-Infinity;
+    const hasta=finHistorial.value?new Date(finHistorial.value+"T00:00:00"):null;if(hasta)hasta.setDate(hasta.getDate()+1);
+    const filas=datos.map((r,i)=>({r,i})).filter(({r})=>(!idHistorial.value.trim()||r.denuncia===idHistorial.value.trim())&&(!anteriorHistorial.value||r.anterior===anteriorHistorial.value)&&(!nuevoHistorial.value||r.estado===nuevoHistorial.value)&&Date.parse(r.fecha)>=desde&&(!hasta||Date.parse(r.fecha)<hasta.getTime())&&[r.motivo,r.autor,r.denuncia].some(v=>normal(v).includes(q)));
+    const signo=ordenHistorial.value==="antiguas"?1:-1;
+    filas.sort((a,b)=>signo*(Date.parse(a.r.fecha)-Date.parse(b.r.fecha)||a.i-b.i));
+    paginaHistorial=Math.min(paginaHistorial,Math.max(0,Math.ceil(filas.length/25)-1));
+    estadoHistorial.textContent=filas.length+" resoluciones · Página "+(paginaHistorial+1)+" de "+Math.max(1,Math.ceil(filas.length/25));
+    prevHistorial.disabled=paginaHistorial===0;nextHistorial.disabled=(paginaHistorial+1)*25>=filas.length;
+    for(const {r} of filas.slice(paginaHistorial*25,(paginaHistorial+1)*25)){
+      const fila=document.createElement("article");fila.className="den-historial-registro";
+      fila.append(crearParrafo("","Denuncia: "+r.denuncia),crearParrafo("","Estado: "+estadosHistorial[r.anterior]+" → "+estadosHistorial[r.estado]),crearParrafo("", "Motivo: "+r.motivo),crearParrafo("","Autor: "+r.autor),crearParrafo("","Fecha local: "+new Date(r.fecha).toLocaleString("es")));
+      resultadosHistorial.append(fila);
+    }
+  }
+  document.querySelectorAll('[data-seccion="resumen"],[data-seccion="denuncias"]').forEach(b=>b.addEventListener("click",()=>{historial.hidden=true;resultadosHistorial.replaceChildren();}));
+  supabaseClient.auth.onAuthStateChange((evento,nueva)=>{if(!nueva||nueva.user.id!==sesion.user.id){historial.hidden=true;resultadosHistorial.replaceChildren();estadoHistorial.textContent="";buscarHistorial.value=idHistorial.value="";}});
   function solicitarResolucion(denuncia,nuevoEstado,tarjeta){
     if(!autorizado||!tarjeta.isConnected||resolviendo.has(denuncia.id)||tarjeta.querySelector(".den-resolucion-form"))return;
     const turno=solicitud;
@@ -480,6 +536,7 @@
     tarjeta.appendChild(botones);
     tarjeta.appendChild(crearNotas(denuncia));
     mostrarResolucion(denuncia,tarjeta);
+    tarjeta.append(crearBoton("Ver historial de denuncia","",()=>abrirHistorial(String(denuncia.id))));
     tarjeta.append(crearAsignacion(denuncia));
     return tarjeta;
   }
