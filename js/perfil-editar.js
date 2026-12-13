@@ -2,7 +2,6 @@
    Editar perfil a pantalla completa + editor de recorte (foto y banner)
    ===================================================================== */
 
-const PE_COLORES = ["#e0529a", "#7b3fe4", "#c2418c", "#6a35c9", "#d94f8a", "#8a4fe8", "#b8387f", "#5d2fb8"];
 
 const PE_ICONOS = {
   volver: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>',
@@ -449,13 +448,6 @@ function abrirRecortador(archivo, opciones) {
     await supabaseClient.storage.from(bucket).remove([decodeURIComponent(partes[1])]);
   }
 
-  function colorDe(texto) {
-    let valor = 0;
-    for (let i = 0; i < texto.length; i++) {
-      valor = (valor * 31 + texto.charCodeAt(i)) >>> 0;
-    }
-    return PE_COLORES[valor % PE_COLORES.length];
-  }
 
   // ---------- validaciones ----------
   function normalizarSitio(texto) {
@@ -583,13 +575,10 @@ function abrirRecortador(archivo, opciones) {
     // foto de perfil
     const filaAvatar = crear("div", "pe-avatar-fila");
     const avatar = crear("div", "pe-avatar");
-    avatar.style.background = colorDe(nombreMostrado);
-    avatar.textContent = nombreMostrado.charAt(0).toUpperCase();
+    avatar.style.background = window.YW_PERFIL.colorDe(nombreMostrado);
+    avatar.textContent = window.YW_PERFIL.inicial(nombreMostrado);
     if (perfil.avatar_url) {
-      avatar.textContent = "";
-      avatar.style.backgroundImage = 'url("' + perfil.avatar_url + '")';
-      avatar.style.backgroundSize = "cover";
-      avatar.style.backgroundPosition = "center";
+      window.YW_PERFIL.aplicarFoto(avatar, perfil.avatar_url, true);
     }
     const camaraAvatar = crear("button", "pe-camara pe-camara-avatar");
     camaraAvatar.type = "button";
@@ -786,12 +775,7 @@ function abrirRecortador(archivo, opciones) {
           avatarNuevo = blob;
           if (urlVistaAvatar) URL.revokeObjectURL(urlVistaAvatar);
           urlVistaAvatar = URL.createObjectURL(blob);
-          avatar.style.backgroundImage = 'url("' + urlVistaAvatar + '")';
-          avatar.style.backgroundSize = "cover";
-          avatar.style.backgroundPosition = "center";
-          Array.from(avatar.childNodes).forEach(function (nodo) {
-            if (nodo.nodeType === 3) avatar.removeChild(nodo);
-          });
+          window.YW_PERFIL.aplicarFoto(avatar, urlVistaAvatar, true);
         }
       );
     });
