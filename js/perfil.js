@@ -469,6 +469,8 @@ async function pintarPosts(data) {
 }
 
 async function cargarPublicaciones() {
+  let primera = true;
+  let idFijada = null;
   await paginar(panel("publicaciones"), {
     inicial: inicialPara("publicaciones"),
     consulta: function () {
@@ -482,7 +484,41 @@ async function cargarPublicaciones() {
     },
     mensajeVacio: "Todavía no publicó nada en el muro.",
     mensajeError: "No se pudieron cargar las publicaciones.",
-    pintar: pintarPosts
+    pintar: async function (data) {
+      if (!primera) {
+        return pintarPosts(data.filter(function (item) { return item.id !== idFijada; }));
+      }
+      primera = false;
+      let fijada = null;
+      try {
+        const { data: perfil, error } = await supabaseClient
+          .from("profiles").select("publicacion_fijada").eq("id", perfilId).maybeSingle();
+        if (!error && perfil && perfil.publicacion_fijada) {
+          fijada = data.find(function (item) { return item.id === perfil.publicacion_fijada; });
+          if (!fijada) {
+            const { data: fila } = await supabaseClient.from("muro_publicaciones")
+              .select("*").eq("id", perfil.publicacion_fijada)
+              .eq("user_id", perfilId).is("repost_de", null).maybeSingle();
+            fijada = fila;
+          }
+        }
+      } catch (error) {
+        console.error(error);
+      }
+      if (!fijada) return pintarPosts(data);
+      const fijadas = await pintarPosts([fijada]);
+      if (!fijadas.length) return pintarPosts(data);
+      idFijada = fijada.id;
+      const etiqueta = document.createElement("p");
+      etiqueta.className = "yw-fijado";
+      etiqueta.textContent = "📌 Publicación fijada";
+      etiqueta.style.margin = "0 0 6px";
+      etiqueta.style.color = "#6d5d7d";
+      etiqueta.style.fontSize = "0.85rem";
+      etiqueta.style.fontWeight = "700";
+      fijadas[0].insertBefore(etiqueta, fijadas[0].firstChild);
+      return fijadas.concat(await pintarPosts(data.filter(function (item) { return item.id !== idFijada; })));
+    }
   });
 }
 
