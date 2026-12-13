@@ -48,6 +48,16 @@
   }
 
   async function iniciar() {
+    if (navigator.onLine === false) {
+      try {
+        const conexion = await import("./conexion-compartida.js?v=1");
+        await conexion.esperarConexion();
+      } catch (error) {
+        window.addEventListener("online", iniciar, { once: true });
+        return;
+      }
+    }
+    if (typeof supabaseClient === "undefined" || !supabaseClient) return;
     const { data } = await supabaseClient.auth.getSession();
     if (!data.session) return;
 
