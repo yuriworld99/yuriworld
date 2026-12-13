@@ -28,11 +28,16 @@
       return;
     }
 
-    const { data: perfil } = await supabaseClient
-      .from("profiles")
-      .select("username")
-      .eq("id", sesion.user.id)
-      .maybeSingle();
+    async function cargarPerfil() {
+      const { data, error } = await supabaseClient
+        .from("profiles")
+        .select("username")
+        .eq("id", sesion.user.id)
+        .maybeSingle();
+      return error ? null : data;
+    }
+
+    const perfil = navigator.onLine === false ? null : await cargarPerfil();
 
     const saludo = document.createElement(esInicio ? "span" : "a");
     saludo.className = "saludo";
@@ -54,6 +59,19 @@
 
     zona.appendChild(saludo);
     zona.appendChild(salir);
+
+    if (navigator.onLine === false) {
+      window.addEventListener("online", async function () {
+        try {
+          const actualizado = await cargarPerfil();
+          if (actualizado && saludo.isConnected) {
+            saludo.textContent = "Hola, " + actualizado.username;
+          }
+        } catch (error) {
+          console.error("No se pudo actualizar el perfil:", error);
+        }
+      }, { once: true });
+    }
   }
 
   agregarEstilos("css/layout-compartido.css?v=1");
