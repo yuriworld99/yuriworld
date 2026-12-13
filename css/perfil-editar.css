@@ -65,14 +65,3 @@
   gap: 8px;
   margin-top: 12px;
 }
-
-.boton-cancelar {
-  padding: 10px 20px;
-  border: 2px solid var(--borde-medio);
-  border-radius: 999px;
-  background: var(--superficie);
-  color: var(--texto);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
