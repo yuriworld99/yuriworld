@@ -105,6 +105,11 @@ async function cargarRecomendaciones(seccion) {
   lista.classList.toggle("modo-fanart", nombreSeccion === "fanart");
   lista.textContent = "Cargando recomendaciones...";
 
+  if (navigator.onLine === false) {
+    lista.textContent = "Sin conexión. Conectate a Internet y recargá la página.";
+    return;
+  }
+
   if (typeof supabaseClient === "undefined" || !supabaseClient) {
     lista.textContent = navigator.onLine === false
       ? "Sin conexión. Conectate a Internet y recargá la página."
