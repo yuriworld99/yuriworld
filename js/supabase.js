@@ -76,7 +76,7 @@ scriptMenciones.src = "js/menciones.js?v=1";
 document.head.appendChild(scriptMenciones);
 
 const scriptModulos = document.createElement("script");
-scriptModulos.src = "js/modulos.js?v=1";
+scriptModulos.src = "js/modulos.js?v=2";
 document.head.appendChild(scriptModulos);
 
 const scriptUnir = document.createElement("script");
