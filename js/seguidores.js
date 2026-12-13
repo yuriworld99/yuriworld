@@ -150,12 +150,13 @@
 
   import("./dom-compartido.js?v=1").then(function (modulo) {
     modulo.observarDOM(montar);
-    montar();
-  }).catch(function () {
+    }, function () {
     new MutationObserver(montar).observe(document.body, {
       childList: true,
       subtree: true
-    });
+    }).then(function () {
+      return montar();
+    }).catch(console.error);
     montar();
   });
 
