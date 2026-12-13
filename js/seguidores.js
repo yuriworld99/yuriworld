@@ -148,9 +148,15 @@
     botones.classList.remove("uno");
   }
 
-  new MutationObserver(montar).observe(document.body, {
-    childList: true,
-    subtree: true
+  import("./dom-compartido.js?v=1").then(function (modulo) {
+    modulo.observarDOM(montar);
+    montar();
+  }).catch(function () {
+    new MutationObserver(montar).observe(document.body, {
+      childList: true,
+      subtree: true
+    });
+    montar();
   });
 
   montar();
