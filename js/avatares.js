@@ -76,9 +76,15 @@
     setTimeout(procesar, 80);
   }
 
-  new MutationObserver(programar).observe(document.body, {
-    childList: true,
-    subtree: true
+  import("./dom-compartido.js?v=1").then(function (modulo) {
+    modulo.observarDOM(programar);
+    programar();
+  }).catch(function () {
+    new MutationObserver(programar).observe(document.body, {
+      childList: true,
+      subtree: true
+    });
+    programar();
   });
 
   programar();
