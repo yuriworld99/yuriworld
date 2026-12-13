@@ -14,20 +14,22 @@
 
   let sesionId = null;
   let montado = false;
+  let montando = false;
 
   const promesaSesion = supabaseClient.auth.getSession().then(function (respuesta) {
     sesionId = respuesta.data.session ? respuesta.data.session.user.id : null;
   });
 
   async function montar() {
-    if (montado) return;
+    if (montado || montando) return;
 
     const elementoNombre = document.getElementById("perfil-nombre");
     const botones = document.getElementById("perfil-botones");
     const cuentas = document.querySelector(".perfil-cuentas");
     if (!elementoNombre || !elementoNombre.textContent || !botones || !cuentas) return;
 
-    montado = true;
+    montando = true;
+    try {
     await promesaSesion;
 
     const idUrl = new URLSearchParams(window.location.search).get("id");
@@ -37,16 +39,17 @@
     const esPropio = idPerfil === sesionId;
     const nombreUsuario = elementoNombre.textContent;
 
-    const { count: totalSeguidores } = await supabaseClient
+    const { count: totalSeguidores, error: errorSeguidores } = await supabaseClient
       .from("seguidores")
       .select("seguidor_id", { count: "exact", head: true })
       .eq("seguido_id", idPerfil);
 
-    const { count: totalSiguiendo } = await supabaseClient
+    const { count: totalSiguiendo, error: errorSiguiendo } = await supabaseClient
       .from("seguidores")
       .select("seguidor_id", { count: "exact", head: true })
       .eq("seguidor_id", idPerfil);
 
+    if (errorSeguidores || errorSiguiendo) throw errorSeguidores || errorSiguiendo;
     let cantidadSeguidores = totalSeguidores || 0;
 
     function crearContador(tipo, cantidad, etiqueta) {
@@ -66,19 +69,22 @@
 
     const contadorSeguidores = crearContador("seguidores", cantidadSeguidores, "seguidores");
     const contadorSiguiendo = crearContador("siguiendo", totalSiguiendo || 0, "siguiendo");
-    cuentas.appendChild(contadorSeguidores.contenedor);
-    cuentas.appendChild(contadorSiguiendo.contenedor);
-
-    if (esPropio) return;
+    if (esPropio) {
+      cuentas.appendChild(contadorSeguidores.contenedor);
+      cuentas.appendChild(contadorSiguiendo.contenedor);
+      montado = true;
+      return;
+    }
 
     let siguiendo = false;
     if (sesionId) {
-      const { data } = await supabaseClient
+      const { data, error } = await supabaseClient
         .from("seguidores")
         .select("seguido_id")
         .eq("seguidor_id", sesionId)
         .eq("seguido_id", idPerfil)
         .maybeSingle();
+      if (error) throw error;
       siguiendo = !!data;
     }
 
@@ -144,8 +150,16 @@
       boton.disabled = false;
     });
 
+    cuentas.appendChild(contadorSeguidores.contenedor);
+    cuentas.appendChild(contadorSiguiendo.contenedor);
     botones.insertBefore(boton, botones.firstChild);
     botones.classList.remove("uno");
+    montado = true;
+    } catch (error) {
+      console.error(error);
+    } finally {
+      montando = false;
+    }
   }
 
   import("./dom-compartido.js?v=1").then(function (modulo) {
