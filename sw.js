@@ -41,9 +41,16 @@ self.addEventListener("fetch", function (evento) {
       .then(function (respuesta) {
         if (respuesta && respuesta.ok) {
           const copia = respuesta.clone();
-          caches.open(CACHE).then(function (cache) {
-            cache.put(pedido, copia);
-          });
+          return caches.open(CACHE)
+            .then(function (cache) {
+              return cache.put(pedido, copia);
+            })
+            .catch(function () {
+              // Un fallo de almacenamiento no impide entregar la respuesta.
+            })
+            .then(function () {
+              return respuesta;
+            });
         }
         return respuesta;
       })
