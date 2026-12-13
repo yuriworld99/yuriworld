@@ -60,7 +60,15 @@
   </footer>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/supabase.js?v=3"></script>
+  <script>
+    if (window.supabase && typeof window.supabase.createClient === "function") {
+      document.write('<script src="js/supabase.js?v=4"><\/script>');
+    } else {
+      window.addEventListener("online", function () {
+        window.location.reload();
+      }, { once: true });
+    }
+  </script>
   <script src="js/recomendaciones.js?v=12"></script>
   <script src="js/kofi.js"></script>
   <script src="js/tema.js"></script>
