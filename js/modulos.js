@@ -5,8 +5,8 @@
     "js/comentarios-reaccion.js?v=2",
     "js/comentarios-menu.js?v=3",
     "js/feed-reposts.js?v=1",
-    "js/fijar-post.js?v=2",
-    "js/citas.js?v=3",
+    "js/fijar-post.js?v=3",
+    "js/citas.js?v=4",
     "js/enlace-obra.js?v=1"
   ];
 

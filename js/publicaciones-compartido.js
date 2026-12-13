@@ -258,5 +258,19 @@ function cerrarMenus() {
     menu.hidden = true;
   });
 }
-window.YW_PUBLICACIONES = Object.freeze({icono, fechaRelativa, borrarArchivo, crearBotonAccion, crearBloqueRecomendacion, configurarMeGusta, configurarRepost, compartirPublicacion, borrarPublicacion, cerrarMenus});
+  function avisarTexto(texto) {
+    if (typeof avisar === "function") {
+      avisar(texto);
+    } else {
+      alert(texto);
+    }
+  }
+
+  function idDeTarjeta(tarjeta) {
+    const enlace = tarjeta.querySelector('a.accion[href*="publicacion.html?id="]');
+    if (!enlace) return null;
+    const coincidencia = (enlace.getAttribute("href") || "").match(/id=([^&#]+)/);
+    return coincidencia ? decodeURIComponent(coincidencia[1]) : null;
+  }
+window.YW_PUBLICACIONES = Object.freeze({avisarTexto, idDeTarjeta, icono, fechaRelativa, borrarArchivo, crearBotonAccion, crearBloqueRecomendacion, configurarMeGusta, configurarRepost, compartirPublicacion, borrarPublicacion, cerrarMenus});
 })();

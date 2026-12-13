@@ -1,4 +1,8 @@
-(function () {
+(async function () {
+  if (!window.YW_PUBLICACIONES || !window.YW_PUBLICACIONES.avisarTexto || !window.YW_PUBLICACIONES.idDeTarjeta) {
+    await import("./publicaciones-compartido.js?v=4");
+  }
+  const { avisarTexto, idDeTarjeta } = window.YW_PUBLICACIONES;
   const estilo = document.createElement("style");
   estilo.textContent =
     "a.yw-cita { display: block; margin: 8px 0 4px; padding: 10px 12px; border: 2px solid #e6d9fb; border-radius: 14px; background: #ffffff; color: inherit; text-decoration: none; }" +
@@ -35,20 +39,7 @@
 
   let pendiente = false;
 
-  function avisarTexto(texto) {
-    if (typeof avisar === "function") {
-      avisar(texto);
-    } else {
-      alert(texto);
-    }
-  }
 
-  function idDeTarjeta(tarjeta) {
-    const enlace = tarjeta.querySelector('a.accion[href*="publicacion.html?id="]');
-    if (!enlace) return null;
-    const coincidencia = (enlace.getAttribute("href") || "").match(/id=([^&#]+)/);
-    return coincidencia ? decodeURIComponent(coincidencia[1]) : null;
-  }
 
   function fechaRelativa(iso) {
     const segundos = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);

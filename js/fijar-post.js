@@ -1,16 +1,13 @@
-(function () {
+(async function () {
+  if (!window.YW_PUBLICACIONES || !window.YW_PUBLICACIONES.avisarTexto || !window.YW_PUBLICACIONES.idDeTarjeta) {
+    await import("./publicaciones-compartido.js?v=4");
+  }
+  const { avisarTexto, idDeTarjeta } = window.YW_PUBLICACIONES;
   let miId = null;
   let fijadaId = null;
   let cargada = false;
   let pendiente = false;
 
-  function avisarTexto(texto) {
-    if (typeof avisar === "function") {
-      avisar(texto);
-    } else {
-      alert(texto);
-    }
-  }
 
   async function cargarMia() {
     const { data } = await supabaseClient.auth.getSession();
@@ -30,12 +27,6 @@
     cargada = true;
   }
 
-  function idDeTarjeta(tarjeta) {
-    const enlace = tarjeta.querySelector('a.accion[href*="publicacion.html?id="]');
-    if (!enlace) return null;
-    const coincidencia = (enlace.getAttribute("href") || "").match(/id=([^&#]+)/);
-    return coincidencia ? decodeURIComponent(coincidencia[1]) : null;
-  }
 
   function pintarTodos() {
     document.querySelectorAll(".yw-fijar").forEach(function (boton) {
