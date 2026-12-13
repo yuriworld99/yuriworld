@@ -207,5 +207,56 @@ function configurarRepost(boton, post, activoInicial, obtenerSesion, avisar, alC
     if (cambio && alCambiar) alCambiar();
   });
 }
-window.YW_PUBLICACIONES = Object.freeze({icono, fechaRelativa, borrarArchivo, crearBotonAccion, crearBloqueRecomendacion, configurarMeGusta, configurarRepost});
+async function compartirPublicacion(id, avisar) {
+  const direccion = new URL(
+    "publicacion.html?id=" + encodeURIComponent(id),
+    window.location.href
+  ).href;
+
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: "YuriWorld", url: direccion });
+      return;
+    } catch (error) {
+      if (error.name === "AbortError") return;
+    }
+  }
+
+  try {
+    await navigator.clipboard.writeText(direccion);
+    avisar("Enlace copiado.");
+  } catch (error) {
+    avisar("No se pudo copiar el enlace.");
+  }
+}
+
+async function borrarPublicacion(post, avisar, alBorrar) {
+  if (!confirm("¿Borrar esta publicación? También se borrarán sus comentarios, Me gusta y reposts.")) return;
+
+  const { error } = await supabaseClient
+    .from("publicaciones")
+    .delete()
+    .eq("id", post.id);
+
+  if (error) {
+    avisar("No se pudo borrar la publicación.");
+    return;
+  }
+
+  const imagenesBorrar = window.YW_GALERIA ? window.YW_GALERIA.imagenesDe(post) : [post.imagen_url];
+  for (const direccion of imagenesBorrar) {
+    await borrarArchivo("muro", direccion);
+  }
+  if (!post.recomendacion_id) {
+    await borrarArchivo("portadas", post.rec_portada_url);
+  }
+  alBorrar();
+}
+
+function cerrarMenus() {
+  document.querySelectorAll(".post-menu").forEach(function (menu) {
+    menu.hidden = true;
+  });
+}
+window.YW_PUBLICACIONES = Object.freeze({icono, fechaRelativa, borrarArchivo, crearBotonAccion, crearBloqueRecomendacion, configurarMeGusta, configurarRepost, compartirPublicacion, borrarPublicacion, cerrarMenus});
 })();
