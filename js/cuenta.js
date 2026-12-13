@@ -57,9 +57,9 @@
 
   import("./dom-compartido.js?v=1").then(function (modulo) {
     modulo.observarDOM(programar);
-    programar();
-  }).catch(function () {
+    }, function () {
     new MutationObserver(programar).observe(document.body, { childList: true, subtree: true });
-    programar();
-  });
+    }).then(function () {
+      return programar();
+    }).catch(console.error);
 })();
