@@ -171,91 +171,8 @@ function abrirRecortador(archivo, opciones) {
       marco.style.width = fw + "px";
       marco.style.height = fh + "px";
 
-      // posición y zoom
-      const escMin = Math.max(fw / iw, fh / ih);
-      let s = escMin;
-      let tx = fx + (fw - iw * s) / 2;
-      let ty = fy + (fh - ih * s) / 2;
-
-      function limitar() {
-        tx = Math.min(fx, Math.max(fx + fw - iw * s, tx));
-        ty = Math.min(fy, Math.max(fy + fh - ih * s, ty));
-      }
-
-      function pintar() {
-        img.style.transform = "translate(" + tx + "px," + ty + "px) scale(" + s + ")";
-      }
-
-      function zoomA(nuevaEscala, cx, cy) {
-        nuevaEscala = Math.min(escMin * 4, Math.max(escMin, nuevaEscala));
-        const k = nuevaEscala / s;
-        tx = cx - (cx - tx) * k;
-        ty = cy - (cy - ty) * k;
-        s = nuevaEscala;
-        limitar();
-        pintar();
-        rango.value = String(s / escMin);
-      }
-
-      limitar();
-      pintar();
-
-      // gestos: arrastrar con un dedo, pellizcar con dos
-      const punteros = new Map();
-      let distanciaInicial = 0;
-      let escalaInicial = s;
-
-      escenario.addEventListener("pointerdown", function (evento) {
-        try { escenario.setPointerCapture(evento.pointerId); } catch (error) {}
-        punteros.set(evento.pointerId, { x: evento.clientX, y: evento.clientY });
-        if (punteros.size === 2) {
-          const puntos = Array.from(punteros.values());
-          distanciaInicial = Math.hypot(puntos[0].x - puntos[1].x, puntos[0].y - puntos[1].y) || 1;
-          escalaInicial = s;
-        }
-      });
-
-      escenario.addEventListener("pointermove", function (evento) {
-        if (!punteros.has(evento.pointerId)) return;
-        const previo = punteros.get(evento.pointerId);
-
-        if (punteros.size === 1) {
-          tx += evento.clientX - previo.x;
-          ty += evento.clientY - previo.y;
-          limitar();
-          pintar();
-          punteros.set(evento.pointerId, { x: evento.clientX, y: evento.clientY });
-        } else if (punteros.size === 2) {
-          punteros.set(evento.pointerId, { x: evento.clientX, y: evento.clientY });
-          const puntos = Array.from(punteros.values());
-          const distancia = Math.hypot(puntos[0].x - puntos[1].x, puntos[0].y - puntos[1].y);
-          const rect = escenario.getBoundingClientRect();
-          const cx = (puntos[0].x + puntos[1].x) / 2 - rect.left;
-          const cy = (puntos[0].y + puntos[1].y) / 2 - rect.top;
-          zoomA(escalaInicial * (distancia / distanciaInicial), cx, cy);
-        }
-      });
-
-      function soltar(evento) {
-        punteros.delete(evento.pointerId);
-      }
-      escenario.addEventListener("pointerup", soltar);
-      escenario.addEventListener("pointercancel", soltar);
-
-      escenario.addEventListener(
-        "wheel",
-        function (evento) {
-          evento.preventDefault();
-          const factor = evento.deltaY < 0 ? 1.08 : 1 / 1.08;
-          const rect = escenario.getBoundingClientRect();
-          zoomA(s * factor, evento.clientX - rect.left, evento.clientY - rect.top);
-        },
-        { passive: false }
-      );
-
-      rango.addEventListener("input", function () {
-        zoomA(escMin * Number(rango.value), fx + fw / 2, fy + fh / 2);
-      });
+      const motor = window.YW_RECORTE_MOTOR.crear(iw, ih, img, escenario, rango);
+      motor.disponer(fx, fy, fw, fh);
 
       function cerrar() {
         document.removeEventListener("keydown", alTeclear);
@@ -280,28 +197,12 @@ function abrirRecortador(archivo, opciones) {
       botonAplicar.addEventListener("click", function () {
         const anchoSalida = opciones.ancho;
         const altoSalida = opciones.alto;
-        const sw = fw / s;
-        const sh = fh / s;
-        const sx = Math.max(0, Math.min(iw - sw, (fx - tx) / s));
-        const sy = Math.max(0, Math.min(ih - sh, (fy - ty) / s));
-
-        const lienzo = document.createElement("canvas");
-        lienzo.width = anchoSalida;
-        lienzo.height = altoSalida;
-        const contexto = lienzo.getContext("2d");
-        contexto.fillStyle = "#ffffff";
-        contexto.fillRect(0, 0, anchoSalida, altoSalida);
-        contexto.imageSmoothingQuality = "high";
-        contexto.drawImage(img, sx, sy, sw, sh, 0, 0, anchoSalida, altoSalida);
-
-        lienzo.toBlob(
+        window.YW_RECORTE_MOTOR.exportar(img, motor.region(), anchoSalida, altoSalida, opciones.calidad || 0.9,
           function (blob) {
             cerrar();
             if (blob) resolver(blob);
             else rechazar(new Error("No se pudo procesar la imagen."));
-          },
-          "image/jpeg",
-          opciones.calidad || 0.9
+          }
         );
       });
     };
