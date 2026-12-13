@@ -22,12 +22,13 @@
 
   import("./dom-compartido.js?v=1").then(function (modulo) {
       modulo.observarDOM(decorar);
-      decorar();
-    }).catch(function () {
+    }, function () {
       new MutationObserver(decorar).observe(document.body, {
         childList: true,
         subtree: true
-      });
+    }).then(function () {
+      return decorar();
+    }).catch(console.error);
       decorar();
     });
 
