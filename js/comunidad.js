@@ -28,7 +28,7 @@
 
   function pintarAvatar(elemento, nombre, direccion) {
     elemento.dataset.foto = "1";
-    elemento.style.background = colorDe(nombre);
+    elemento.style.background = window.YW_PERFIL.colorDe(nombre);
     elemento.textContent = nombre.charAt(0).toUpperCase();
     if (direccion) {
       elemento.style.backgroundImage = 'url("' + direccion + '")';

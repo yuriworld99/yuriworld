@@ -1,9 +1,9 @@
 (function () {
-  const { quitarTildes, limpiarTexto, crearMensaje, crearFilaObra: crearFila } = window.YW_EXPLORAR;
   const cuerpo = document.getElementById("ex-cuerpo");
   const pestanas = document.querySelector(".ex-pestanas");
   const entrada = document.getElementById("ex-q");
   if (!cuerpo || !pestanas || !entrada) return;
+  const { quitarTildes, limpiarTexto, crearMensaje, crearFilaObra: crearFila } = window.YW_EXPLORAR;
 
   if (!document.querySelector('link[href^="css/secciones.css"]')) {
     const enlace = document.createElement("link");
