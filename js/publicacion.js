@@ -1,4 +1,3 @@
-const COLORES_AVATAR = ["#e0529a", "#7b3fe4", "#c2418c", "#6a35c9", "#d94f8a", "#8a4fe8", "#b8387f", "#5d2fb8"];
 
 function icono(ruta) {
   return window.YW_PUBLICACIONES.icono(ruta);
@@ -45,19 +44,12 @@ function mostrarMensaje(texto, tipo) {
   mensajeRespuesta.className = "muro-mensaje " + tipo;
 }
 
-function colorDe(texto) {
-  let valor = 0;
-  for (let i = 0; i < texto.length; i++) {
-    valor = (valor * 31 + texto.charCodeAt(i)) >>> 0;
-  }
-  return COLORES_AVATAR[valor % COLORES_AVATAR.length];
-}
 
 function crearAvatar(nombre, userId, pequeno) {
   const elemento = document.createElement(userId ? "a" : "div");
   elemento.className = "avatar" + (pequeno ? " pequeno" : "");
-  elemento.style.background = colorDe(nombre);
-  elemento.textContent = nombre.charAt(0).toUpperCase();
+  elemento.style.background = window.YW_PERFIL.colorDe(nombre);
+  elemento.textContent = window.YW_PERFIL.inicial(nombre);
   if (userId) {
     elemento.href = "perfil.html?id=" + encodeURIComponent(userId);
     elemento.setAttribute("aria-label", "Perfil de " + nombre);
@@ -90,26 +82,7 @@ function configurarRepost(boton, post, activoInicial) {
 }
 
 async function borrarPublicacion(post) {
-  if (!confirm("¿Borrar esta publicación? También se borrarán sus comentarios, Me gusta y reposts.")) return;
-
-  const { error } = await supabaseClient
-    .from("publicaciones")
-    .delete()
-    .eq("id", post.id);
-
-  if (error) {
-    avisar("No se pudo borrar la publicación.");
-    return;
-  }
-
-  const imagenesBorrar = window.YW_GALERIA ? window.YW_GALERIA.imagenesDe(post) : [post.imagen_url];
-  for (const direccion of imagenesBorrar) {
-    await borrarArchivo("muro", direccion);
-  }
-  if (!post.recomendacion_id) {
-    await borrarArchivo("portadas", post.rec_portada_url);
-  }
-  window.location.href = "foro.html";
+  return window.YW_PUBLICACIONES.borrarPublicacion(post, avisar, () => { window.location.href = "foro.html"; });
 }
 
 function construirPublicacion(post, nombre, meGustaInicial, repostInicial) {
