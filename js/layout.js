@@ -8,7 +8,7 @@
     document.head.appendChild(enlace);
   }
 
-  async function mostrarSesion(zona) {
+  async function mostrarSesion(zona, esInicio = false) {
     const { data } = await supabaseClient.auth.getSession();
     const sesion = data.session;
 
@@ -34,11 +34,13 @@
       .eq("id", sesion.user.id)
       .maybeSingle();
 
-    const saludo = document.createElement("a");
+    const saludo = document.createElement(esInicio ? "span" : "a");
     saludo.className = "saludo";
-    saludo.href = "perfil.html?mi=" + Date.now();
-    saludo.style.color = "#ffffff";
-    saludo.style.textDecoration = "none";
+    if (!esInicio) {
+      saludo.href = "perfil.html?mi=" + Date.now();
+      saludo.style.color = "#ffffff";
+      saludo.style.textDecoration = "none";
+    }
     saludo.textContent = "Hola, " + (perfil ? perfil.username : "usuario");
 
     const salir = document.createElement("button");
@@ -91,6 +93,9 @@
     document.body.prepend(cabecera);
 
     mostrarSesion(zonaUsuario);
+  } else {
+    const zonaInicio = document.querySelector("#zona-usuario[data-sesion-layout]");
+    if (zonaInicio) mostrarSesion(zonaInicio, true);
   }
 
   if (!document.querySelector(".pie-pagina")) {
