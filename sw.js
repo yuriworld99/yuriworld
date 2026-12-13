@@ -13,7 +13,7 @@ self.addEventListener("activate", function (evento) {
         return Promise.all(
           nombres
             .filter(function (nombre) {
-              return nombre !== CACHE;
+              return nombre.startsWith("yuriworld-") && nombre !== CACHE;
             })
             .map(function (nombre) {
               return caches.delete(nombre);
@@ -37,7 +37,7 @@ self.addEventListener("fetch", function (evento) {
   if (url.origin !== self.location.origin) return;
 
   evento.respondWith(
-    fetch(pedido)
+    fetch(pedido, { cache: "no-cache" })
       .then(function (respuesta) {
         if (respuesta && respuesta.ok) {
           const copia = respuesta.clone();
