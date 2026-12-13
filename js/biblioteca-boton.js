@@ -22,6 +22,9 @@
       return { ESTADOS };
     });
 
+    // Otra carga del script puede haber montado la caja durante la importación.
+    if (document.querySelector(".bib-caja")) return;
+
     const caja = document.createElement("section");
     caja.className = "bib-caja";
 
