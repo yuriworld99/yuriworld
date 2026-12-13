@@ -7,6 +7,7 @@
   "seguidor": "<path d=\"M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2\"/><circle cx=\"8.5\" cy=\"7\" r=\"4\"/><line x1=\"20\" y1=\"8\" x2=\"20\" y2=\"14\"/><line x1=\"23\" y1=\"11\" x2=\"17\" y2=\"11\"/>",
   "mencion": "<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.9 7.9\"/>"
 };
+  RUTAS.cita = '<path d="M21 11.5a8.4 8.4 0 0 1-9 8.5H3l2-5a8.4 8.4 0 1 1 16-3.5z"/><path d="M9 10h6M9 14h4"/>';
   function iconos(tamano, tipos) {
     const resultado = {};
     tipos.forEach(function (tipo) {

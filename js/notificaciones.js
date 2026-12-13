@@ -1,5 +1,5 @@
 (async function () {
-  if (!window.YW_NOTIFICACIONES) await import("./notificaciones-compartido.js?v=1");
+  if (!window.YW_NOTIFICACIONES) await import("./notificaciones-compartido.js?v=2");
   const compartido = window.YW_NOTIFICACIONES;
   const estado = document.getElementById("estado-notificaciones");
   const contenido = document.getElementById("contenido-notificaciones");
@@ -19,13 +19,14 @@
 
 
 
-  const ICONOS = compartido.iconos(20, ["me_gusta","comentario","respuesta","repost","seguidor"]);
+  const ICONOS = compartido.iconos(20, ["me_gusta","comentario","respuesta","repost","seguidor","cita"]);
 
   const TEXTOS = {
     me_gusta: "le dio Me gusta a tu publicación",
     comentario: "comentó tu publicación",
     respuesta: "respondió a tu comentario",
     repost: "reposteó tu publicación",
+    cita: "citó tu publicación",
     seguidor: "empezó a seguirte"
   };
 

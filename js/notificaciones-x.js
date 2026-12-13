@@ -1,5 +1,5 @@
 (async function () {
-  if (!window.YW_NOTIFICACIONES) await import("./notificaciones-compartido.js?v=1");
+  if (!window.YW_NOTIFICACIONES) await import("./notificaciones-compartido.js?v=2");
   const compartido = window.YW_NOTIFICACIONES;
   const estado = document.getElementById("estado-notif");
   const cuerpo = document.getElementById("cuerpo-notif");
@@ -43,7 +43,7 @@
 
 
 
-  const ICONOS = compartido.iconos(30, ["me_gusta","repost","seguidor","mencion"]);
+  const ICONOS = compartido.iconos(30, ["me_gusta","repost","seguidor","mencion","cita"]);
 
   ICONOS.me_gusta_respuesta = ICONOS.me_gusta;
 
@@ -130,6 +130,8 @@
       accion = plural ? "indicaron que les gusta tu comentario" : "indicó que le gusta tu comentario";
     } else if (grupo.tipo === "repost") {
       accion = plural ? "repostearon tu publicación" : "reposteó tu publicación";
+    } else if (grupo.tipo === "cita") {
+      accion = "citó tu publicación";
     } else if (grupo.tipo === "seguidor") {
       accion = "empezó a seguirte";
     } else if (grupo.tipo === "mencion") {
