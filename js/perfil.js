@@ -1,4 +1,3 @@
-const COLORES_AVATAR = ["#e0529a", "#7b3fe4", "#c2418c", "#6a35c9", "#d94f8a", "#8a4fe8", "#b8387f", "#5d2fb8"];
 
 function icono(ruta) {
   return '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ruta + "</svg>";
@@ -63,25 +62,15 @@ function avisar(texto) {
   }, 3000);
 }
 
-function colorDe(texto) {
-  let valor = 0;
-  for (let i = 0; i < texto.length; i++) {
-    valor = (valor * 31 + texto.charCodeAt(i)) >>> 0;
-  }
-  return COLORES_AVATAR[valor % COLORES_AVATAR.length];
-}
 
 function crearAvatarGrande(nombre, direccion) {
   const elemento = document.createElement("div");
   elemento.className = "avatar";
   elemento.dataset.foto = "1";
-  elemento.style.background = colorDe(nombre);
-  elemento.textContent = nombre.charAt(0).toUpperCase();
+  elemento.style.background = window.YW_PERFIL.colorDe(nombre);
+  elemento.textContent = window.YW_PERFIL.inicial(nombre);
   if (direccion) {
-    elemento.style.backgroundImage = 'url("' + direccion + '")';
-    elemento.style.backgroundSize = "cover";
-    elemento.style.backgroundPosition = "center";
-    elemento.textContent = "";
+    window.YW_PERFIL.aplicarFoto(elemento, direccion);
   }
   return elemento;
 }
@@ -89,8 +78,8 @@ function crearAvatarGrande(nombre, direccion) {
 function crearAvatar(nombre, userId) {
   const elemento = document.createElement("a");
   elemento.className = "avatar";
-  elemento.style.background = colorDe(nombre);
-  elemento.textContent = nombre.charAt(0).toUpperCase();
+  elemento.style.background = window.YW_PERFIL.colorDe(nombre);
+  elemento.textContent = window.YW_PERFIL.inicial(nombre);
   elemento.href = "perfil.html?id=" + encodeURIComponent(userId);
   elemento.setAttribute("aria-label", "Perfil de " + nombre);
   return elemento;
