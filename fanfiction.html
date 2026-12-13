@@ -1,2 +1,22 @@
 <!DOCTYPE html>
-<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fanfiction - YuriWorld</title><script>(function(){try{document.documentElement.dataset.theme=localStorage.getItem("tema")|| (matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");}catch(e){}})();</script><link rel="stylesheet" href="css/style.css?v=5"><link rel="stylesheet" href="css/admin.css?v=2"></head><body><main class="admin"><a href="index.html">Volver a YuriWorld</a><h1>Fanfiction</h1><p id="estado" role="status">Comprobando permisos...</p><section id="piloto" hidden><h2>Zona de pruebas</h2><p>Fanfiction Yuri/GL · Acceso administrativo. La sección aún no está abierta al público.</p><button id="comprobar" type="button">Comprobar conexión</button><p id="resultado" role="status"></p></section></main><button id="btn-tema" type="button"></button><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="js/supabase.js?v=4"></script><script src="js/tema.js"></script><script src="js/fanfiction-piloto.js"></script></body></html>
+<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fanfiction - YuriWorld</title><script>(function(){try{document.documentElement.dataset.theme=localStorage.getItem("tema")|| (matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");}catch(e){}})();</script><link rel="stylesheet" href="css/style.css?v=5"><link rel="stylesheet" href="css/admin.css?v=2"></head><body><main class="admin"><a href="index.html">Volver a YuriWorld</a><h1>Fanfiction</h1><p id="estado" role="status">Comprobando permisos...</p><section id="piloto" hidden><h2>Zona de pruebas</h2><p>Fanfiction Yuri/GL · Acceso administrativo. La sección aún no está abierta al público.</p><button id="comprobar" type="button">Comprobar conexión</button><p id="resultado" role="status"></p></section>
+<section id="editor" hidden>
+  <h2>Historias Yuri/GL</h2>
+  <p>La primera historia requiere revisión. Después podés publicar directamente. Solo se pueden editar borradores.</p>
+  <p role="status" id="aviso"></p>
+  <fieldset id="acciones">
+    <button type="button" id="nueva">Nueva historia</button>
+    <button type="button" id="actualizar">Actualizar lista</button>
+    <form id="borrador" hidden>
+      <h3 id="operacion"></h3>
+      <label>Título <input name="titulo" maxlength="150" required></label>
+      <label><span id="campo"></span>
+        <textarea name="texto" rows="10" style="display:block;width:100%;box-sizing:border-box"></textarea>
+      </label>
+      <label><input type="checkbox" required> Confirmo que el contenido es exclusivamente Yuri/GL.</label>
+      <button>Guardar borrador</button>
+      <button type="button" id="cancelar">Cancelar</button>
+    </form>
+    <div id="lista"></div>
+  </fieldset>
+</section></main><button id="btn-tema" type="button"></button><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="js/supabase.js?v=4"></script><script src="js/tema.js"></script><script src="js/fanfiction-piloto.js?v=2"></script></body></html>
