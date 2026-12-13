@@ -8,11 +8,11 @@ const SUPABASE_KEY = "sb_publishable_JG7AQQ_tTJJ6SNKVjU50PQ_VNxlzTim";
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 const scriptLayout = document.createElement("script");
-scriptLayout.src = "js/layout.js?v=3";
+scriptLayout.src = "js/layout.js?v=4";
 document.head.appendChild(scriptLayout);
 
 const scriptAvatares = document.createElement("script");
-scriptAvatares.src = "js/avatares.js?v=2";
+scriptAvatares.src = "js/avatares.js?v=3";
 document.head.appendChild(scriptAvatares);
 
 const scriptDenunciar = document.createElement("script");
@@ -20,11 +20,11 @@ scriptDenunciar.src = "js/denunciar.js?v=2";
 document.head.appendChild(scriptDenunciar);
 
 const scriptNotificaciones = document.createElement("script");
-scriptNotificaciones.src = "js/notificaciones-menu.js?v=2";
+scriptNotificaciones.src = "js/notificaciones-menu.js?v=3";
 document.head.appendChild(scriptNotificaciones);
 
 const scriptMenuAdmin = document.createElement("script");
-scriptMenuAdmin.src = "js/menu-admin.js?v=2";
+scriptMenuAdmin.src = "js/menu-admin.js?v=3";
 document.head.appendChild(scriptMenuAdmin);
 
 const scriptSeguidores = document.createElement("script");
@@ -56,7 +56,7 @@ scriptInsignias.src = "js/insignias.js?v=4";
 document.head.appendChild(scriptInsignias);
 
 const scriptSecciones = document.createElement("script");
-scriptSecciones.src = "js/inicio-secciones.js?v=1";
+scriptSecciones.src = "js/inicio-secciones.js?v=2";
 document.head.appendChild(scriptSecciones);
 
 const scriptExplorarTipos = document.createElement("script");
