@@ -46,12 +46,20 @@
     decorar();
   });
 
-  new MutationObserver(function () {
+  function programar() {
     if (pendiente) return;
     pendiente = true;
     requestAnimationFrame(function () {
       pendiente = false;
       decorar();
     });
-  }).observe(document.body, { childList: true, subtree: true });
+  }
+
+  import("./dom-compartido.js?v=1").then(function (modulo) {
+    modulo.observarDOM(programar);
+    programar();
+  }).catch(function () {
+    new MutationObserver(programar).observe(document.body, { childList: true, subtree: true });
+    programar();
+  });
 })();
