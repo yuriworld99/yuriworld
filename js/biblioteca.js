@@ -5,7 +5,8 @@
   const lista = document.getElementById("bib-lista");
   const volver = document.getElementById("bib-volver");
 
-  const PESTANAS = [
+  const { PESTANAS, ETIQUETAS } = await import("./biblioteca-compartida.js?v=1").catch(function () {
+      const PESTANAS = [
     ["todas", "Todas"],
     ["leyendo", "Leyendo"],
     ["quiero_leer", "Quiero leer"],
@@ -18,6 +19,8 @@
     completada: "Completada",
     abandonada: "Abandonada"
   };
+      return { PESTANAS, ETIQUETAS };
+    });
 
   let filas = [];
   let activa = "todas";
