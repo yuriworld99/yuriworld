@@ -16,7 +16,19 @@
     if (!esAdmin) return;
 
     const menu = document.querySelector("#drawer-cuerpo .drawer-menu");
-    if (!menu || menu.querySelector("[data-admin]")) return;
+    if (!menu) return;
+    if (!menu.querySelector("[data-fanfiction]")) {
+      const fanfic = document.createElement("a");
+      fanfic.className = "drawer-enlace";
+      fanfic.href = "fanfiction.html";
+      fanfic.dataset.fanfiction = "1";
+      fanfic.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 7v14M3 4h4a5 5 0 0 1 5 3 5 5 0 0 1 5-3h4v14h-4a5 5 0 0 0-5 3 5 5 0 0 0-5-3H3z"/></svg>';
+      const texto = document.createElement("span");
+      texto.textContent = "Fanfiction";
+      fanfic.appendChild(texto);
+      menu.insertBefore(fanfic, menu.querySelector("[data-admin]"));
+    }
+    if (menu.querySelector("[data-admin]")) return;
 
     const enlace = document.createElement("a");
     enlace.className = "drawer-enlace";
