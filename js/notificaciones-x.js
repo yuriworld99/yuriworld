@@ -1,4 +1,6 @@
 (async function () {
+  if (!window.YW_NOTIFICACIONES) await import("./notificaciones-compartido.js?v=1");
+  const compartido = window.YW_NOTIFICACIONES;
   const estado = document.getElementById("estado-notif");
   const cuerpo = document.getElementById("cuerpo-notif");
   const lista = document.getElementById("lista-notif");
@@ -39,16 +41,9 @@
 
   navPerfil.href = "perfil.html?mi=" + Date.now();
 
-  function icono(ruta) {
-    return '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ruta + "</svg>";
-  }
 
-  const ICONOS = {
-    me_gusta: icono('<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/>'),
-    repost: icono('<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>'),
-    seguidor: icono('<path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/>'),
-    mencion: icono('<circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.9 7.9"/>')
-  };
+
+  const ICONOS = compartido.iconos(30, ["me_gusta","repost","seguidor","mencion"]);
 
   ICONOS.me_gusta_respuesta = ICONOS.me_gusta;
 
@@ -78,19 +73,9 @@
     return elemento;
   }
 
-  function fechaRelativa(iso) {
-    const segundos = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
-    if (segundos < 60) return "ahora";
-    if (segundos < 3600) return Math.floor(segundos / 60) + " min";
-    if (segundos < 86400) return Math.floor(segundos / 3600) + " h";
-    if (segundos < 604800) return Math.floor(segundos / 86400) + " d";
-    return new Date(iso).toLocaleDateString("es");
-  }
+  function fechaRelativa(iso) { return compartido.fechaRelativa(iso, ""); }
 
-  function recortar(texto) {
-    if (!texto) return "";
-    return texto.length > 140 ? texto.slice(0, 140) + "…" : texto;
-  }
+  function recortar(texto) { return compartido.recortar(texto, 140); }
 
   const { data: miPerfil } = await supabaseClient
     .from("profiles")
@@ -215,9 +200,7 @@
       const publicacion = contexto.publicaciones[grupo.publicacion_id];
       if (publicacion) {
         let cita = "";
-        if (publicacion.contenido) cita = publicacion.contenido;
-        else if (publicacion.rec_titulo) cita = "Recomendación: " + publicacion.rec_titulo;
-        else if (publicacion.imagen_url) cita = "Imagen";
+        cita = compartido.textoPublicacion(publicacion);
 
         if (cita && grupo.tipo !== "me_gusta_respuesta") {
           const citaTexto = document.createElement("p");
@@ -291,9 +274,7 @@
     let miniatura = null;
     if (publicacion) {
       let cita = "";
-      if (publicacion.contenido) cita = publicacion.contenido;
-      else if (publicacion.rec_titulo) cita = "Recomendación: " + publicacion.rec_titulo;
-      else if (publicacion.imagen_url) cita = "Imagen";
+      cita = compartido.textoPublicacion(publicacion);
 
       if (cita) {
         const citaTexto = document.createElement("p");
@@ -368,18 +349,7 @@
       }
     });
 
-    const idsActores = [];
-    const idsPublicaciones = [];
-    const idsRespuestas = [];
-    filas.forEach(function (fila) {
-      if (!idsActores.includes(fila.actor_id)) idsActores.push(fila.actor_id);
-      if (fila.publicacion_id && !idsPublicaciones.includes(fila.publicacion_id)) {
-        idsPublicaciones.push(fila.publicacion_id);
-      }
-      if (fila.respuesta_id && !idsRespuestas.includes(fila.respuesta_id)) {
-        idsRespuestas.push(fila.respuesta_id);
-      }
-    });
+    const { idsActores, idsPublicaciones, idsRespuestas } = compartido.recopilarIds(filas);
 
     const nombres = {};
     const fotos = {};
@@ -445,16 +415,7 @@
     });
   });
 
-  botonMarcar.addEventListener("click", async function () {
-    botonMarcar.disabled = true;
-    await supabaseClient
-      .from("notificaciones")
-      .update({ leida: true })
-      .eq("destinatario_id", sesion.user.id)
-      .eq("leida", false);
-    botonMarcar.disabled = false;
-    cargar();
-  });
+  compartido.conectarMarcar(botonMarcar, sesion, cargar);
 
   await cargar();
 
