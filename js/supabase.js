@@ -87,6 +87,38 @@ const scriptDuplicadas = document.createElement("script");
 scriptDuplicadas.src = "js/duplicadas.js?v=2";
 document.head.appendChild(scriptDuplicadas);
 
+const esFormularioObra =
+  /(?:^|\/)(publicar|editar-recomendacion)(?:\.html)?\/?$/.test(
+    window.location.pathname
+  );
+
+if (!esFormularioObra) {
+  const scriptGeneros = document.createElement("script");
+  scriptGeneros.src = "js/generos.js?v=6";
+
+  scriptGeneros.onload = function () {
+    const scriptAniList = document.createElement("script");
+    scriptAniList.src = "js/anilist.js?v=1";
+
+    scriptAniList.onload = function () {
+      const scriptRecExtra = document.createElement("script");
+      scriptRecExtra.src = "js/rec-extra.js?v=2";
+      document.head.appendChild(scriptRecExtra);
+    };
+
+    document.head.appendChild(scriptAniList);
+  };
+
+  document.head.appendChild(scriptGeneros);
+} else {
+  window.addEventListener("DOMContentLoaded", function () {
+    const scriptRecExtra = document.createElement("script");
+    scriptRecExtra.src = "js/rec-extra.js?v=2";
+    document.head.appendChild(scriptRecExtra);
+  });
+}
+
+
 
  
 (function () {
