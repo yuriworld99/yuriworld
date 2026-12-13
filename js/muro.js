@@ -1,5 +1,4 @@
 const PAGINA = 20;
-const COLORES_AVATAR = ["#e0529a", "#7b3fe4", "#c2418c", "#6a35c9", "#d94f8a", "#8a4fe8", "#b8387f", "#5d2fb8"];
 
 function icono(ruta) {
   return window.YW_PUBLICACIONES.icono(ruta);
@@ -62,19 +61,12 @@ function mostrarMensaje(texto, tipo) {
   mensajeCompositor.className = "muro-mensaje " + tipo;
 }
 
-function colorDe(texto) {
-  let valor = 0;
-  for (let i = 0; i < texto.length; i++) {
-    valor = (valor * 31 + texto.charCodeAt(i)) >>> 0;
-  }
-  return COLORES_AVATAR[valor % COLORES_AVATAR.length];
-}
 
 function crearAvatar(nombre, userId) {
   const elemento = document.createElement(userId ? "a" : "div");
   elemento.className = "avatar";
-  elemento.style.background = colorDe(nombre);
-  elemento.textContent = nombre.charAt(0).toUpperCase();
+  elemento.style.background = window.YW_PERFIL.colorDe(nombre);
+  elemento.textContent = window.YW_PERFIL.inicial(nombre);
   if (userId) {
     elemento.href = "perfil.html?id=" + encodeURIComponent(userId);
     elemento.setAttribute("aria-label", "Perfil de " + nombre);
@@ -212,56 +204,15 @@ function configurarRepost(boton, post, contexto) {
 }
 
 async function compartirPublicacion(id) {
-  const direccion = new URL(
-    "publicacion.html?id=" + encodeURIComponent(id),
-    window.location.href
-  ).href;
-
-  if (navigator.share) {
-    try {
-      await navigator.share({ title: "YuriWorld", url: direccion });
-      return;
-    } catch (error) {
-      if (error.name === "AbortError") return;
-    }
-  }
-
-  try {
-    await navigator.clipboard.writeText(direccion);
-    avisar("Enlace copiado.");
-  } catch (error) {
-    avisar("No se pudo copiar el enlace.");
-  }
+  return window.YW_PUBLICACIONES.compartirPublicacion(id, avisar);
 }
 
 async function borrarPublicacion(post) {
-  if (!confirm("¿Borrar esta publicación? También se borrarán sus comentarios, Me gusta y reposts.")) return;
-
-  const { error } = await supabaseClient
-    .from("publicaciones")
-    .delete()
-    .eq("id", post.id);
-
-  if (error) {
-    avisar("No se pudo borrar la publicación.");
-    return;
-  }
-
-  const imagenesBorrar = window.YW_GALERIA ? window.YW_GALERIA.imagenesDe(post) : [post.imagen_url];
-  for (const direccion of imagenesBorrar) {
-    await borrarArchivo("muro", direccion);
-  }
-  if (!post.recomendacion_id) {
-    await borrarArchivo("portadas", post.rec_portada_url);
-  }
-  avisar("Publicación borrada.");
-  cargarMuro();
+  return window.YW_PUBLICACIONES.borrarPublicacion(post, avisar, () => { avisar("Publicación borrada."); cargarMuro(); });
 }
 
 function cerrarMenus() {
-  document.querySelectorAll(".post-menu").forEach(function (menu) {
-    menu.hidden = true;
-  });
+  return window.YW_PUBLICACIONES.cerrarMenus();
 }
 
 document.addEventListener("click", cerrarMenus);
