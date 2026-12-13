@@ -3,9 +3,15 @@
   let programado = false;
   let sesionId = null;
 
-  const promesaSesion = supabaseClient.auth.getSession().then(function (respuesta) {
-    sesionId = respuesta.data.session ? respuesta.data.session.user.id : null;
-  });
+  let promesaSesion;
+  function obtenerSesion() {
+    if (!promesaSesion) {
+      promesaSesion = supabaseClient.auth.getSession().then(function (respuesta) {
+        sesionId = respuesta.data.session ? respuesta.data.session.user.id : null;
+      });
+    }
+    return promesaSesion;
+  }
 
   function idDeAvatar(elemento) {
     const href = elemento.getAttribute("href");
@@ -31,7 +37,8 @@
 
   async function procesar() {
     programado = false;
-    await promesaSesion;
+    if (navigator.onLine === false || typeof supabaseClient === "undefined" || !supabaseClient) return;
+    await obtenerSesion();
 
     const elementos = document.querySelectorAll(".avatar:not([data-foto])");
     const porId = {};
@@ -49,10 +56,16 @@
     });
 
     if (faltantes.length > 0) {
-      const { data } = await supabaseClient
+      const { data, error } = await supabaseClient
         .from("profiles")
         .select("id, avatar_url")
         .in("id", faltantes);
+      if (error) {
+        faltantes.forEach(function (id) {
+          porId[id].forEach(function (elemento) { delete elemento.dataset.foto; });
+        });
+        return;
+      }
       faltantes.forEach(function (id) {
         cache[id] = null;
       });
@@ -87,5 +100,6 @@
     programar();
   });
 
+  window.addEventListener("online", programar);
   programar();
 })();
