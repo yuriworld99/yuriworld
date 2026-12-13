@@ -68,6 +68,16 @@
   }
 
   async function iniciar() {
+    if (navigator.onLine === false) {
+      try {
+        const conexion = await import("./conexion-compartida.js?v=1");
+        await conexion.esperarConexion();
+      } catch (error) {
+        window.addEventListener("online", iniciar, { once: true });
+        return;
+      }
+    }
+    if (typeof supabaseClient === "undefined" || !supabaseClient) return;
     let intentos = 0;
     while (typeof window.crearTarjeta !== "function" && intentos < 100) {
       await new Promise(function (resolver) {
