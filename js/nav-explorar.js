@@ -20,10 +20,16 @@
     });
   }
 
-  new MutationObserver(decorar).observe(document.body, {
-    childList: true,
-    subtree: true
-  });
+  import("./dom-compartido.js?v=1").then(function (modulo) {
+      modulo.observarDOM(decorar);
+      decorar();
+    }).catch(function () {
+      new MutationObserver(decorar).observe(document.body, {
+        childList: true,
+        subtree: true
+      });
+      decorar();
+    });
 
   decorar();
 })();
