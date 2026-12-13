@@ -1,4 +1,5 @@
 (async function () {
+  const { quitarTildes, limpiarTexto, crearMensaje, crearFilaObra } = window.YW_EXPLORAR;
   const cuerpo = document.getElementById("ex-cuerpo");
   const formulario = document.getElementById("ex-form");
   const entrada = document.getElementById("ex-q");
@@ -10,7 +11,6 @@
   const GENEROS = ["Romance", "Drama", "Comedia", "Fantasía", "Escolar", "Slice of life", "Ciencia ficción", "Misterio", "Histórico", "Sobrenatural"];
   GENEROS.push("Romance y comedia (RomCom)", "Drama romántico", "Psicológico", "Fantasía oscura", "Suspenso", "Terror", "Acción", "Aventura", "Tragedia", "Musical", "Deporte", "Erótico");
   const COLORES_AVATAR = ["#e0529a", "#7b3fe4", "#c2418c", "#6a35c9", "#d94f8a", "#8a4fe8", "#b8387f", "#5d2fb8"];
-  const ROTULOS_AUTOR = { videojuegos: "Estudio: ", novelas_visuales: "Estudio: ", anime: "Estudio: ", peliculas: "Dirección: ", fanart: "Arte de " };
   const SECCIONES_EXPLORAR = [
     ["videojuegos", "Videojuegos"],
     ["novelas_visuales", "Novelas visuales"],
@@ -53,13 +53,9 @@
     }
   }
 
-  function quitarTildes(texto) {
-    return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  }
 
-  function limpiarTexto(texto) {
-    return texto.replace(/[,()%*\\"]/g, " ").trim();
-  }
+
+
 
   function recortar(texto, largo) {
     if (!texto) return "";
@@ -110,12 +106,7 @@
     avatarBarra.href = "iniciar-sesion.html";
   }
 
-  function crearMensaje(texto) {
-    const mensaje = document.createElement("p");
-    mensaje.className = "ex-vacio";
-    mensaje.textContent = texto;
-    return mensaje;
-  }
+
 
   function crearSeccion(titulo, nodos, alVerMas) {
     const seccion = document.createElement("section");
@@ -232,56 +223,7 @@
     return fila;
   }
 
-  function crearFilaObra(rec, resumen) {
-    const enlace = document.createElement("a");
-    enlace.className = "ex-obra";
-    enlace.href = "recomendacion.html?id=" + encodeURIComponent(rec.id);
 
-    const portada = document.createElement("img");
-    portada.className = "ex-portada";
-    portada.src = rec.portada_url;
-    portada.alt = "Portada de " + rec.titulo;
-    portada.loading = "lazy";
-
-    const info = document.createElement("div");
-    info.className = "ex-info";
-
-    const titulo = document.createElement("p");
-    titulo.className = "ex-obra-titulo";
-    titulo.textContent = rec.titulo;
-
-    const autor = document.createElement("p");
-    autor.className = "ex-obra-datos";
-    autor.textContent = (ROTULOS_AUTOR[rec.seccion] || "de ") + rec.autor;
-
-    const estrellas = document.createElement("p");
-    estrellas.className = "ex-obra-datos ex-estrellas";
-    if (resumen) {
-      estrellas.textContent =
-        "★ " + resumen.promedio + " · " + resumen.cantidad +
-        (resumen.cantidad === 1 ? " voto" : " votos");
-    } else {
-      estrellas.textContent = "☆ Sin calificaciones";
-    }
-
-    const generos = document.createElement("div");
-    generos.className = "ex-generos";
-    (rec.generos || []).slice(0, 3).forEach(function (genero) {
-      const chip = document.createElement("span");
-      chip.className = "ex-genero";
-      chip.textContent = genero;
-      generos.appendChild(chip);
-    });
-
-    info.appendChild(titulo);
-    info.appendChild(autor);
-    info.appendChild(estrellas);
-    info.appendChild(generos);
-
-    enlace.appendChild(portada);
-    enlace.appendChild(info);
-    return enlace;
-  }
 
   async function nodosDeObras(recs) {
     if (recs.length === 0) return [];
