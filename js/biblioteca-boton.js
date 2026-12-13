@@ -12,12 +12,15 @@
       document.head.appendChild(enlaceCss);
     }
 
-    const ESTADOS = [
+    const { ESTADOS } = await import("./biblioteca-compartida.js?v=1").catch(function () {
+      const ESTADOS = [
       ["quiero_leer", "Quiero leer"],
       ["leyendo", "Leyendo"],
       ["completada", "Completada"],
       ["abandonada", "Abandonada"]
     ];
+      return { ESTADOS };
+    });
 
     const caja = document.createElement("section");
     caja.className = "bib-caja";
