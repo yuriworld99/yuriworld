@@ -82,109 +82,11 @@ function crearBotonAccion(clase, iconoHtml, cantidad, etiqueta) {
 }
 
 function configurarMeGusta(boton, post, activoInicial) {
-  let activo = activoInicial;
-  let cantidad = Number(post.me_gusta);
-  let ocupado = false;
-  const numero = boton.querySelector(".accion-num");
-
-  function pintar() {
-    boton.classList.toggle("activa", activo);
-    boton.setAttribute("aria-pressed", activo ? "true" : "false");
-    numero.textContent = cantidad;
-  }
-
-  pintar();
-
-  boton.addEventListener("click", async function () {
-    if (!sesion) {
-      avisar("Iniciá sesión para dar Me gusta.");
-      return;
-    }
-    if (ocupado) return;
-    ocupado = true;
-
-    if (activo) {
-      const { error } = await supabaseClient
-        .from("me_gusta")
-        .delete()
-        .eq("publicacion_id", post.id)
-        .eq("user_id", sesion.user.id);
-      if (error) {
-        avisar("No se pudo quitar el Me gusta.");
-      } else {
-        activo = false;
-        cantidad = Math.max(0, cantidad - 1);
-      }
-    } else {
-      const { error } = await supabaseClient
-        .from("me_gusta")
-        .insert({ publicacion_id: post.id });
-      if (!error) {
-        activo = true;
-        cantidad += 1;
-      } else if (error.code === "23505") {
-        activo = true;
-      } else {
-        avisar("No se pudo dar Me gusta.");
-      }
-    }
-
-    pintar();
-    ocupado = false;
-  });
+  return window.YW_PUBLICACIONES.configurarMeGusta(boton, post, activoInicial, () => sesion, avisar);
 }
 
 function configurarRepost(boton, post, activoInicial) {
-  let activo = activoInicial;
-  let cantidad = Number(post.reposts);
-  let ocupado = false;
-  const numero = boton.querySelector(".accion-num");
-
-  function pintar() {
-    boton.classList.toggle("activa", activo);
-    boton.setAttribute("aria-pressed", activo ? "true" : "false");
-    numero.textContent = cantidad;
-  }
-
-  pintar();
-
-  boton.addEventListener("click", async function () {
-    if (!sesion) {
-      avisar("Iniciá sesión para repostear.");
-      return;
-    }
-    if (ocupado) return;
-    ocupado = true;
-
-    if (activo) {
-      const { error } = await supabaseClient
-        .from("publicaciones")
-        .delete()
-        .eq("repost_de", post.id)
-        .eq("user_id", sesion.user.id);
-      if (error) {
-        avisar("No se pudo quitar el repost.");
-      } else {
-        activo = false;
-        cantidad = Math.max(0, cantidad - 1);
-      }
-    } else {
-      const { error } = await supabaseClient
-        .from("publicaciones")
-        .insert({ repost_de: post.id });
-      if (!error) {
-        activo = true;
-        cantidad += 1;
-      } else if (error.code === "23505") {
-        activo = true;
-      } else {
-        avisar("No se pudo repostear.");
-      }
-    }
-
-    pintar();
-    ocupado = false;
-  });
+  return window.YW_PUBLICACIONES.configurarRepost(boton, post, activoInicial, () => sesion, avisar);
 }
 
 async function borrarPublicacion(post) {
