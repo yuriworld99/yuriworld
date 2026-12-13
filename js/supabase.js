@@ -12,7 +12,7 @@ scriptLayout.src = "js/layout.js?v=4";
 document.head.appendChild(scriptLayout);
 
 const scriptAvatares = document.createElement("script");
-scriptAvatares.src = "js/avatares.js?v=4";
+scriptAvatares.src = "js/avatares.js?v=5";
 document.head.appendChild(scriptAvatares);
 
 const scriptDenunciar = document.createElement("script");
