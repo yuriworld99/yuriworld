@@ -12,7 +12,7 @@ scriptLayout.src = "js/layout.js?v=4";
 document.head.appendChild(scriptLayout);
 
 const scriptAvatares = document.createElement("script");
-scriptAvatares.src = "js/avatares.js?v=3";
+scriptAvatares.src = "js/avatares.js?v=4";
 document.head.appendChild(scriptAvatares);
 
 const scriptDenunciar = document.createElement("script");
@@ -20,15 +20,15 @@ scriptDenunciar.src = "js/denunciar.js?v=2";
 document.head.appendChild(scriptDenunciar);
 
 const scriptNotificaciones = document.createElement("script");
-scriptNotificaciones.src = "js/notificaciones-menu.js?v=3";
+scriptNotificaciones.src = "js/notificaciones-menu.js?v=4";
 document.head.appendChild(scriptNotificaciones);
 
 const scriptMenuAdmin = document.createElement("script");
-scriptMenuAdmin.src = "js/menu-admin.js?v=3";
+scriptMenuAdmin.src = "js/menu-admin.js?v=4";
 document.head.appendChild(scriptMenuAdmin);
 
 const scriptSeguidores = document.createElement("script");
-scriptSeguidores.src = "js/seguidores.js?v=2";
+scriptSeguidores.src = "js/seguidores.js?v=3";
 document.head.appendChild(scriptSeguidores);
 
 const scriptSiguiendo = document.createElement("script");
@@ -38,7 +38,7 @@ document.head.appendChild(scriptSiguiendo);
 
 
 const scriptNavExplorar = document.createElement("script");
-scriptNavExplorar.src = "js/nav-explorar.js?v=2";
+scriptNavExplorar.src = "js/nav-explorar.js?v=3";
 document.head.appendChild(scriptNavExplorar);
 
 const scriptLegal = document.createElement("script");
@@ -46,7 +46,7 @@ scriptLegal.src = "js/legal.js?v=1";
 document.head.appendChild(scriptLegal);
 
 const scriptCuenta = document.createElement("script");
-scriptCuenta.src = "js/cuenta.js?v=2";
+scriptCuenta.src = "js/cuenta.js?v=3";
 document.head.appendChild(scriptCuenta);
 
 const scriptInsignias = document.createElement("script");
@@ -68,7 +68,7 @@ scriptBibliotecaBoton.src = "js/biblioteca-boton.js?v=3";
 document.head.appendChild(scriptBibliotecaBoton);
 
 const scriptBibliotecaEnlaces = document.createElement("script");
-scriptBibliotecaEnlaces.src = "js/biblioteca-enlaces.js?v=2";
+scriptBibliotecaEnlaces.src = "js/biblioteca-enlaces.js?v=3";
 document.head.appendChild(scriptBibliotecaEnlaces);
 
 const scriptMenciones = document.createElement("script");
