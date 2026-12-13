@@ -6,7 +6,6 @@
   const pestanaSiguiendo = document.getElementById("pestana-siguiendo");
   const lista = document.getElementById("lista-seguidores");
 
-  const COLORES_AVATAR = ["#e0529a", "#7b3fe4", "#c2418c", "#6a35c9", "#d94f8a", "#8a4fe8", "#b8387f", "#5d2fb8"];
 
   const parametros = new URLSearchParams(window.location.search);
   const perfilId = parametros.get("id");
@@ -42,13 +41,6 @@
   estado.hidden = true;
   contenido.hidden = false;
 
-  function colorDe(texto) {
-    let valor = 0;
-    for (let i = 0; i < texto.length; i++) {
-      valor = (valor * 31 + texto.charCodeAt(i)) >>> 0;
-    }
-    return COLORES_AVATAR[valor % COLORES_AVATAR.length];
-  }
 
   function pintarPestanas() {
     pestanaSeguidores.classList.toggle("activa", tipo === "seguidores");
@@ -162,13 +154,10 @@
       const avatar = document.createElement("a");
       avatar.className = "seg-avatar";
       avatar.href = "perfil.html?id=" + encodeURIComponent(id);
-      avatar.style.background = colorDe(datos.username);
-      avatar.textContent = datos.username.charAt(0).toUpperCase();
+      avatar.style.background = window.YW_PERFIL.colorDe(datos.username);
+      avatar.textContent = window.YW_PERFIL.inicial(datos.username);
       if (datos.avatar_url) {
-        avatar.style.backgroundImage = 'url("' + datos.avatar_url + '")';
-        avatar.style.backgroundSize = "cover";
-        avatar.style.backgroundPosition = "center";
-        avatar.textContent = "";
+        window.YW_PERFIL.aplicarFoto(avatar, datos.avatar_url);
       }
 
       const nombre = document.createElement("a");
