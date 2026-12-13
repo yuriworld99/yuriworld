@@ -30,7 +30,11 @@
     return null;
   }
 
+  const utilidadesPerfil = window.YW_PERFIL ? Promise.resolve(window.YW_PERFIL) :
+    import("./perfil-compartido.js?v=1").then(() => window.YW_PERFIL).catch(() => null);
+
   function aplicarFoto(elemento, direccion) {
+    if (window.YW_PERFIL) return window.YW_PERFIL.aplicarFoto(elemento, direccion);
     elemento.style.backgroundImage = 'url("' + direccion + '")';
     elemento.style.backgroundSize = "cover";
     elemento.style.backgroundPosition = "center";
@@ -46,6 +50,7 @@
     }
     procesando = true;
     try {
+      await utilidadesPerfil;
       await obtenerSesion();
       const elementos = document.querySelectorAll(".avatar:not([data-foto])");
       const porId = {};
@@ -96,15 +101,12 @@
 
   import("./dom-compartido.js?v=1").then(function (modulo) {
     modulo.observarDOM(programar);
-    }, function () {
+  }, function () {
     new MutationObserver(programar).observe(document.body, {
       childList: true,
       subtree: true
-    }).then(function () {
-      return programar();
-    }).catch(console.error);
-    programar();
-  });
+    });
+  }).then(programar).catch(console.error);
 
   window.addEventListener("online", programar);
   programar();
