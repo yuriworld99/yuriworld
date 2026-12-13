@@ -35,9 +35,7 @@ const scriptSiguiendo = document.createElement("script");
 scriptSiguiendo.src = "js/siguiendo.js?v=1";
 document.head.appendChild(scriptSiguiendo);
 
-const scriptPush = document.createElement("script");
-scriptPush.src = "js/push.js?v=1";
-document.head.appendChild(scriptPush);
+
 
 const scriptNavExplorar = document.createElement("script");
 scriptNavExplorar.src = "js/nav-explorar.js?v=2";
@@ -63,9 +61,7 @@ const scriptExplorarTipos = document.createElement("script");
 scriptExplorarTipos.src = "js/explorar-tipos.js?v=3";
 document.head.appendChild(scriptExplorarTipos);
 
-const scriptEditarBoton = document.createElement("script");
-scriptEditarBoton.src = "js/editar-rec-boton.js?v=2";
-document.head.appendChild(scriptEditarBoton);
+
 
 const scriptBibliotecaBoton = document.createElement("script");
 scriptBibliotecaBoton.src = "js/biblioteca-boton.js?v=3";
@@ -91,16 +87,7 @@ const scriptDuplicadas = document.createElement("script");
 scriptDuplicadas.src = "js/duplicadas.js?v=2";
 document.head.appendChild(scriptDuplicadas);
 
-const scriptGeneros = document.createElement("script");
-scriptGeneros.src = "js/generos.js?v=3";
-scriptGeneros.onload = function () {
-  const scriptAniList = document.createElement("script");
-  scriptAniList.src = "js/anilist.js?v=1";
-  scriptAniList.onload = function () {
-    const scriptRecExtra = document.createElement("script");
-    scriptRecExtra.src = "js/rec-extra.js?v=2";
-    document.head.appendChild(scriptRecExtra);
-  };
+
   document.head.appendChild(scriptAniList);
 };
 document.head.appendChild(scriptGeneros);
