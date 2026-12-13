@@ -54,8 +54,7 @@
     zona.appendChild(salir);
   }
 
-  agregarEstilos("css/cabecera.css?v=2");
-  agregarEstilos("css/layout.css");
+  agregarEstilos("css/layout-compartido.css?v=1");
 
   if (!document.querySelector(".cabecera")) {
     const cabecera = document.createElement("header");
