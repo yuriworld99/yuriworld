@@ -10,6 +10,23 @@
     if(error || admin !== true) throw new Error("Acceso reservado a administradores.");
     estado.textContent = "Acceso administrativo confirmado.";
     piloto.hidden = false;
+    const prueba = document.createElement("button");
+    prueba.type = "button";
+    prueba.textContent = "Ejecutar pruebas de permisos";
+    piloto.appendChild(prueba);
+    const informe = document.createElement("p");
+    informe.setAttribute("role","status");
+    piloto.appendChild(informe);
+    prueba.addEventListener("click", async function () {
+      prueba.disabled = true;
+      try {
+        const {error: e1} = await supabaseClient.rpc("fanfic_enviar_revision",{p_historia:"00000000-0000-0000-0000-000000000000"});
+        const {error: e2} = await supabaseClient.rpc("fanfic_aprobar_primera_historia",{p_historia:"00000000-0000-0000-0000-000000000000"});
+        informe.textContent = e1 && e2 && e1.message.includes("Historia no elegible") && e2.message.includes("Historia no pendiente") ? "Validación de historias inexistentes superada. No se modificaron datos." : "Resultado inesperado: revisar funciones de aprobación.";
+      } catch(e) { informe.textContent = e.message; }
+      finally { prueba.disabled = false; }
+    });
+
     boton.addEventListener("click", async function () {
       boton.disabled = true;
       resultado.textContent = "Comprobando...";
