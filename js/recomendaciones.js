@@ -105,6 +105,14 @@ async function cargarRecomendaciones(seccion) {
   lista.classList.toggle("modo-fanart", nombreSeccion === "fanart");
   lista.textContent = "Cargando recomendaciones...";
 
+  if (typeof supabaseClient === "undefined" || !supabaseClient) {
+    lista.textContent = navigator.onLine === false
+      ? "Sin conexión. Conectate a Internet y recargá la página."
+      : "No se pudieron cargar las recomendaciones. Recargá la página.";
+    return;
+  }
+
+  try {
   const { data, error } = await supabaseClient
     .from("recomendaciones")
     .select("id, titulo, autor, sinopsis, generos, portada_url, created_at, seccion, es_18, profiles!recomendaciones_user_id_fkey(username)")
@@ -114,8 +122,10 @@ async function cargarRecomendaciones(seccion) {
 
   if (miPedido !== pedidoLista) return;
 
-  if (error) {
-    lista.textContent = "No se pudieron cargar las recomendaciones.";
+  if (error || !Array.isArray(data)) {
+    lista.textContent = navigator.onLine === false
+      ? "Sin conexión. Conectate a Internet y recargá la página."
+      : "No se pudieron cargar las recomendaciones.";
     return;
   }
 
@@ -151,6 +161,12 @@ async function cargarRecomendaciones(seccion) {
         : crearTarjeta(rec, porRecomendacion[rec.id])
     );
   });
+  } catch (error) {
+    if (miPedido !== pedidoLista) return;
+    lista.textContent = navigator.onLine === false
+      ? "Sin conexión. Conectate a Internet y recargá la página."
+      : "No se pudieron cargar las recomendaciones.";
+  }
 }
 
 
