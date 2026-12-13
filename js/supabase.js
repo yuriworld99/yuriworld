@@ -58,7 +58,7 @@ scriptSecciones.src = "js/inicio-secciones.js?v=2";
 document.head.appendChild(scriptSecciones);
 
 const scriptExplorarTipos = document.createElement("script");
-scriptExplorarTipos.src = "js/explorar-tipos.js?v=3";
+scriptExplorarTipos.src = "js/explorar-tipos.js?v=4";
 document.head.appendChild(scriptExplorarTipos);
 
 
