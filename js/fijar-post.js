@@ -108,8 +108,11 @@
   }
 
   cargarMia().then(function () {
-    new MutationObserver(programar).observe(document.body, { childList: true, subtree: true });
-    programar();
+    import("./dom-compartido.js?v=1").then(function (modulo) {
+      modulo.observarDOM(programar);
+    }, function () {
+      new MutationObserver(programar).observe(document.body, { childList: true, subtree: true });
+    }).then(programar).catch(console.error);
   });
 
   // ---------- En el perfil: la publicación fijada va primero ----------
