@@ -88,9 +88,7 @@ scriptDuplicadas.src = "js/duplicadas.js?v=2";
 document.head.appendChild(scriptDuplicadas);
 
 
-  document.head.appendChild(scriptAniList);
-};
-document.head.appendChild(scriptGeneros);
+ 
 (function () {
   document
     .querySelectorAll('link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]')
