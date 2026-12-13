@@ -150,34 +150,37 @@
       acciones.appendChild(botonCompartir);
     }
 
-    const botonMas = document.createElement("button");
-    botonMas.type = "button";
-    botonMas.className = "yw-rbtn yw-menu-boton";
-    botonMas.setAttribute("aria-label", "Más opciones");
-    botonMas.innerHTML = PUNTOS;
-    botonMas.hidden = true;
-
-    const lista = document.createElement("div");
-    lista.className = "yw-menu-lista";
-    lista.hidden = true;
-
-    botonMas.addEventListener("click", function (evento) {
-      evento.stopPropagation();
-      const abrir = lista.hidden;
-      document.querySelectorAll(".yw-menu-lista").forEach(function (otra) {
-        otra.hidden = true;
+    if (!acciones.querySelector(".yw-menu-boton") && !acciones.querySelector(".yw-menu-lista")) {
+      const botonMas = document.createElement("button");
+      botonMas.type = "button";
+      botonMas.className = "yw-rbtn yw-menu-boton";
+      botonMas.setAttribute("aria-label", "Más opciones");
+      botonMas.innerHTML = PUNTOS;
+      botonMas.hidden = true;
+  
+      const lista = document.createElement("div");
+      lista.className = "yw-menu-lista";
+      lista.hidden = true;
+  
+      botonMas.addEventListener("click", function (evento) {
+        evento.stopPropagation();
+        const abrir = lista.hidden;
+        document.querySelectorAll(".yw-menu-lista").forEach(function (otra) {
+          otra.hidden = true;
+        });
+        lista.hidden = !abrir;
       });
-      lista.hidden = !abrir;
-    });
-
-    lista.addEventListener("click", function () {
-      setTimeout(function () {
-        lista.hidden = true;
-      }, 0);
-    });
-
-    acciones.appendChild(botonMas);
-    acciones.appendChild(lista);
+  
+      lista.addEventListener("click", function () {
+        setTimeout(function () {
+          lista.hidden = true;
+        }, 0);
+      });
+  
+      acciones.appendChild(botonMas);
+      acciones.appendChild(lista);
+  
+    }
 
     pintar();
     reorganizar(acciones);
@@ -284,7 +287,10 @@
 
   supabaseClient.auth.getSession().then(function (respuesta) {
     miId = respuesta.data.session ? respuesta.data.session.user.id : null;
-    new MutationObserver(programar).observe(document.body, { childList: true, subtree: true });
-    programar();
+    import("./dom-compartido.js?v=1").then(function (modulo) {
+      modulo.observarDOM(programar);
+    }, function () {
+      new MutationObserver(programar).observe(document.body, { childList: true, subtree: true });
+    }).then(programar).catch(console.error);
   });
 })();
