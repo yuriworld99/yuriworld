@@ -66,3 +66,16 @@ node supabase/tests/chromium.cjs
 ```
 
 Las sesiones son locales con JWT efímeros. Se reemplaza el endpoint Auth de usuario en el navegador. Los datos y las RPC pasan por PostgREST y PostgreSQL reales en local. No equivale a probar GoTrue ni sesiones autenticadas de Supabase remoto. No guardar secretos ni copias de datos reales en Git.
+
+## Pares de consultas para el conector SQL
+
+El generador fanfic_pares.cjs reproduce las sentencias de la validación remota. No crea datos ni ejecuta SQL por su cuenta. Mantener fuera del repositorio el manifiesto JSON privado con u (UUID de administrador autorizado), tag (GL-QA- seguido de ocho hexadecimales) e ids (cuatro UUID de historias en orden y luego cinco de capítulos, uno por historia y un segundo para la cuarta). Generar A y B por separado, por ejemplo con `node supabase/tests/fanfic_pares.cjs 1 A < manifiesto.json`. No publicar las sentencias generadas.
+
+Usar únicamente un lote temporal autorizado, comprobado y respaldado. Preparar un escritor sin habilitar ni bloquear, tres historias en borrador y una publicada, versión 1, con el primer capítulo de la cuarta publicado. Cada título de capítulo lleva el tag y sufijo -C1 a -C5. Los textos iniciales son GL. Generar ambas consultas por escenario y enviarlas simultáneamente desde conexiones distintas. No ejecutar otros pares con las mismas señales en paralelo.
+
+1. A guarda el primer capítulo y B intenta enviar la primera historia a revisión.
+2. Enviar previamente la segunda historia a revisión. A sanciona y B intenta aprobar la versión 2.
+3. Revocar la sanción y aprobar la segunda historia. A y B publican la tercera.
+4. A y B publican el segundo capítulo de la cuarta historia.
+
+Las señales transaccionales permiten descubrir el PID de la conexión contraria sin enumerar pg_stat_activity. El encuentro previo espera hasta 20 s sin bloquear filas. Tras la operación de A se verifica directamente pg_blocking_pids cada 5 ms durante un máximo de 600 ms. El lock_timeout es de 1500 ms. Comprobar que los PID cruzados coinciden, A confirma el bloqueo y B rechaza por versión o sanción. Una ausencia de solapamiento invalida la prueba. No repetir a ciegas, contrastar primero el estado de cada UUID. Guardar una copia final y limpiar solo el lote comprobado con una transacción protegida por su huella y conteos.
