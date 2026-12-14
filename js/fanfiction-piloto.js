@@ -34,6 +34,7 @@
     const taller = crearTaller(porId,nodo,usuario,()=>{piloto.hidden=false;porId("editor").hidden=false;return ejecutar();},cerrarEditor);
     function cerrarEditor() {
       cerrado = true;
+      document.querySelectorAll("dialog.ff4").forEach(d=>d.close());
       taller.cerrar();
       piloto.hidden = true;
       porId("editor").hidden = true;
@@ -127,12 +128,16 @@
       };
     }
 
+    const pub=window.FanficPublicacion;
+    const actualizar=()=>ejecutar();
     function mostrar(h, autor) {
       const grupo = nodo(lista, "article", "");
       const propia = h.autor_id === usuario;
       const base = {p_historia:h.id, p_version:h.version};
       const editable = propia && ["borrador","publicada"].includes(h.visibilidad);
       fichas.tarjeta(grupo,h);
+      grupo.id="obra-"+h.id;
+      pub.resumen(grupo,h,propia,actualizar);
       if (!propia || autor.bloqueado) nodo(grupo,"p",(propia?"Tu historia":h.autor_id)+(autor.bloqueado?" · Sanción activa":""));
       if (propia && h.visibilidad === "borrador") {
         nodo(grupo,"button","Editar historia").onclick = () =>
@@ -144,7 +149,7 @@
       const secciones=[];
       for (const [i,c] of capitulos.entries()) {
         const detalle = nodo(grupo,"details","");
-        nodo(detalle,"summary",c.orden + ". " + c.titulo + " · " + c.estado);
+        nodo(detalle,"summary",c.orden + ". " + c.titulo + " · " + (c.moderado?"Retirado":c.estado)+(c.publicado_el?" · "+pub.fecha(c.publicado_el):""));
         secciones.push(detalle);
         const esSiguiente=siguiente;
         if (c.estado==="borrador") siguiente=false;
@@ -176,34 +181,37 @@
               const otro=secciones[i+dir];otro.open=true;otro.scrollIntoView({block:"center"});
             };
           }
+          if(c.estado==="publicado")pub.acciones(acciones,h,c,propia,actualizar);
           const cap={...base,p_capitulo:c.id};
-          if(editable) accion(acciones,"Duplicar capítulo",{...cap,p_accion:"duplicar",p_yuri:true});
+          if(editable&&!c.moderado) accion(acciones,"Duplicar capítulo",{...cap,p_accion:"duplicar",p_yuri:true});
           if (editable && c.estado==="borrador") {
             nodo(acciones,"button","Editar capítulo").onclick=()=>taller.abrir(h,{...c,...data});
             if (capitulos[i-1]?.estado==="borrador") accion(acciones,"Subir capítulo",{...cap,p_accion:"subir"});
             if (capitulos[i+1]?.estado==="borrador") accion(acciones,"Bajar capítulo",{...cap,p_accion:"bajar"});
             accion(acciones,"Eliminar capítulo",{...cap,p_accion:"eliminar"});
             if (esSiguiente && h.visibilidad==="publicada")
-              accion(detalle,"Publicar capítulo",{...cap,p_accion:"publicar_capitulo"},autor.bloqueado);
+              pub.publicar(detalle,h,c,autor,taller.leer,actualizar);
           }
         };
       }
       if (editable) nodo(grupo,"button","Agregar capítulo").onclick = () =>
         taller.abrir(h);
       if (propia && h.visibilidad === "borrador" && h.fanfic_capitulos.length) {
-        accion(grupo,autor.habilitado ? "Publicar historia" : "Enviar a revisión",
-          {...base,p_accion:autor.habilitado ? "publicar" : "revision"},autor.bloqueado);
+        pub.publicar(grupo,h,null,autor,taller.leer,actualizar);
       }
-      if (h.visibilidad === "pendiente") accion(grupo,"Aprobar primera historia",{...base,p_accion:"aprobar"},autor.bloqueado);
-      if (h.visibilidad === "publicada") accion(grupo,"Retirar historia",{...base,p_accion:"retirar"});
+      if (h.visibilidad==="pendiente") {
+        for(const [nombre,p_accion] of [["Aprobar primera historia","aprobar"],["Pedir correcciones","corregir"],["Rechazar","rechazar"]])
+          nodo(grupo,"button",nombre).onclick=()=>pub.decision(nombre,{...base,p_accion},actualizar,h.titulo);
+      }
+      if(h.visibilidad==="publicada")pub.acciones(grupo,h,null,propia,actualizar);
     }
 
     async function cargar() {
       const historias = await supabaseClient.from("fanfic_historias")
-        .select("id,autor_id,titulo,sinopsis,version,visibilidad,ficha,portada_webp,estado_obra,etiquetas,fandom,created_at,updated_at,fanfic_capitulos(id,titulo,orden,estado)")
+        .select("id,autor_id,titulo,sinopsis,version,visibilidad,ficha,portada_webp,estado_obra,etiquetas,fandom,created_at,updated_at,publicada_el,revision,motivo_revision,programada,version_programada,error_programa,destino,fanfic_capitulos(id,titulo,orden,estado,publicado_el,moderado)")
         .order("updated_at",{ascending:false});
       if (historias.error) throw historias.error;
-      const autores = await supabaseClient.from("fanfic_escritores").select("user_id,bloqueado,habilitado");
+      const autores = await supabaseClient.from("fanfic_escritores").select("user_id,bloqueado,habilitado,restriccion,restringido_el");
       if (autores.error) throw autores.error;
       if (cerrado) return;
       porId("editor").hidden = false;
@@ -211,11 +219,8 @@
       escritores=autores.data;
       render();
       porId("autores").replaceChildren();
-      for (const a of escritores) {
-        const fila = nodo(porId("autores"),"p",a.user_id + " ");
-        accion(fila,a.bloqueado ? "Revocar sanción" : "Sancionar escritor",
-          {p_accion:a.bloqueado ? "revocar" : "sancionar",p_autor:a.user_id});
-      }
+      const yo=escritores.find(a=>a.user_id===usuario);
+      if(yo?.bloqueado)porId("autores").textContent="Publicación restringida desde "+pub.fecha(yo.restringido_el)+" · "+(yo.restriccion||"Consultá con administración")+". Podés editar tus borradores.";
     }
 
     function render() {
@@ -240,6 +245,13 @@
     };
     porId("editor").hidden=false;
     await ejecutar();
+    const revisar=new URLSearchParams(location.search).get("revisar");
+    if(revisar){
+      porId("alcance").value="todas";render();
+      const obra=porId("obra-"+revisar);
+      if(obra){obra.scrollIntoView();obra.querySelector("button")?.click();}
+      else aviso.textContent="La historia ya no está disponible para revisión.";
+    }
     const prueba = document.createElement("button");
     prueba.className="bib-btn";
     prueba.type = "button";

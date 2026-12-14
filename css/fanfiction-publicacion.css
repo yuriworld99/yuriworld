@@ -1,0 +1,114 @@
+.ff4,
+.ff4 *,
+.ff4-info {
+  box-sizing: border-box;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ff4,
+.ff4-card,
+.ff4-info {
+  color: var(--texto);
+  background: var(--superficie);
+  border: 1px solid var(--borde-medio);
+  border-radius: 18px;
+  padding: clamp(12px, 3vw, 20px);
+  margin-block: 14px;
+}
+.ff4 summary {
+  font-weight: 700;
+  cursor: pointer;
+  color: var(--violeta-texto);
+  padding: 8px 0;
+}
+.ff4-card,
+dialog.ff4 {
+  box-shadow: 0 6px 20px var(--sombra-violeta);
+}
+.ff4 h2,
+.ff4 h3,
+.ff4 p,
+.ff4-info p {
+  margin: 8px 0;
+  line-height: 1.45;
+}
+.ff4-fila,
+.ff4-filtros {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+.ff4-filtros {
+  align-items: end;
+}
+.ff4-filtros label {
+  flex: 1 1 160px;
+}
+.ff4 label:not([hidden]) {
+  display: grid;
+  gap: 6px;
+  margin-block: 8px;
+  font-weight: 600;
+}
+.ff4 input,
+.ff4 select,
+.ff4 textarea {
+  width: 100%;
+  font: inherit;
+  font-size: 16px;
+  color: var(--texto);
+  background: var(--fondo-pagina);
+  border: 1px solid var(--borde-medio);
+  border-radius: 12px;
+  padding: 10px;
+}
+.ff4 textarea {
+  min-height: 100px;
+}
+.ff4 button,
+.ff4 a,
+.ff4 input,
+.ff4 select,
+.ff4-info button {
+  min-height: 44px;
+  max-width: 100%;
+  white-space: normal;
+  cursor: pointer;
+}
+.ff4 a {
+  text-decoration: none;
+}
+.ff4-estado,
+.ff4-msg {
+  color: var(--violeta-texto);
+  font-weight: 700;
+}
+.ff4-info {
+  background: var(--fondo-rosa-suave);
+}
+dialog.ff4 {
+  margin: auto;
+  width: min(580px, 94vw);
+  max-height: 88dvh;
+  overflow: auto;
+}
+dialog.ff4::backdrop {
+  background: rgb(25 12 43 / 0.58);
+}
+.ff4 img {
+  max-width: 100%;
+}
+[data-theme="dark"] .ff4 input {
+  color-scheme: dark;
+}
+@media (max-width: 500px) {
+  .ff4-fila > * {
+    flex: 1 1 115px;
+    text-align: center;
+  }
+  .ff4-card {
+    padding: 10px;
+  }
+}
