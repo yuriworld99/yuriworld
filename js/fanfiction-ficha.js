@@ -156,7 +156,12 @@ function configurarFichas(id, nodo, form, aviso) {
       if (datos[k] && !["fandom","edad","estado","formato"].includes(k))
         nodo(destino,"p",label+" · "+(datos[k]===true?"Sí":datos[k]));
     }
+    // En fichas largas, abrir al principio sin desplazar la vista al botón Cerrar.
+    const tituloVista = destino.querySelector("h3");
+    tituloVista.tabIndex = -1;
+    tituloVista.autofocus = true;
     id("vista").showModal();
+    id("vista").scrollTop = 0;
   }
   id("prever").onclick=()=>{
     const actual=recoger();
