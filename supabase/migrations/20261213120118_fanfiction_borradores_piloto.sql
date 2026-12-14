@@ -1,0 +1,11 @@
+grant insert(user_id) on public.fanfic_escritores to authenticated;
+create policy fanfic_piloto_registro on public.fanfic_escritores for insert to authenticated with check (user_id=auth.uid() and not habilitado and not bloqueado and public.es_administrador());
+grant select on public.fanfic_historias,public.fanfic_capitulos to authenticated;
+grant insert(autor_id,titulo,sinopsis,fandom,etiquetas,es_18,estado_obra),update(titulo,sinopsis,fandom,etiquetas,es_18,estado_obra) on public.fanfic_historias to authenticated;
+create policy fanfic_piloto_historias_lectura on public.fanfic_historias for select to authenticated using (public.es_administrador());
+create policy fanfic_piloto_historias_crear on public.fanfic_historias for insert to authenticated with check (public.es_administrador() and autor_id=auth.uid() and visibilidad='borrador');
+create policy fanfic_piloto_historias_editar on public.fanfic_historias for update to authenticated using (public.es_administrador() and autor_id=auth.uid() and visibilidad='borrador') with check (public.es_administrador() and autor_id=auth.uid() and visibilidad='borrador');
+grant insert(historia_id,titulo,orden,contenido),update(titulo,orden,contenido) on public.fanfic_capitulos to authenticated;
+create policy fanfic_piloto_capitulos_lectura on public.fanfic_capitulos for select to authenticated using (public.es_administrador());
+create policy fanfic_piloto_capitulos_crear on public.fanfic_capitulos for insert to authenticated with check (public.es_administrador() and estado='borrador' and exists(select 1 from public.fanfic_historias h where h.id=historia_id and h.autor_id=auth.uid() and h.visibilidad='borrador'));
+create policy fanfic_piloto_capitulos_editar on public.fanfic_capitulos for update to authenticated using (public.es_administrador() and estado='borrador' and exists(select 1 from public.fanfic_historias h where h.id=historia_id and h.autor_id=auth.uid() and h.visibilidad='borrador')) with check (public.es_administrador() and estado='borrador' and exists(select 1 from public.fanfic_historias h where h.id=historia_id and h.autor_id=auth.uid() and h.visibilidad='borrador'));

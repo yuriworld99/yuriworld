@@ -37,7 +37,7 @@ El archivo 20261213234418_fanfic_etapa_uno.sql reemplaza al anterior 20261213000
 
     0306f6c04ebc712ec53c82ce9768715e690047d6820c3404e300c10dfaa36991
 
-Las cuatro migraciones previas del piloto (20261213115737, 20261213115822, 20261213120118 y 20261213120323) no están en esta rama. La fixture reproduce el esquema necesario solo para pruebas. No sincronizar a ciegas el historial remoto con esta carpeta.
+Las cuatro migraciones anteriores se archivaron desde statements[1] del historial de Supabase. No reaplicar en el proyecto existente. Verificar los cinco archivos con `sha256sum -c supabase/fanfic.sha256` desde la raíz. La fixture local ya reconstruye las tablas iniciales, por lo que las pruebas locales con esa fixture utilizan únicamente 20261213234418.
 
 ## Concurrencia
 
