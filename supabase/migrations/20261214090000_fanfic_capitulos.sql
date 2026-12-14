@@ -146,7 +146,12 @@ begin
     select * into vecino from public.fanfic_capitulos where historia_id=h.id and estado='borrador'
       and orden=c.orden+(case when p_accion='subir' then -1 else 1 end) for update;
     if not found then raise exception 'Orden protegido';end if;
-    update public.fanfic_capitulos set orden=0 where id=c.id;
+    -- Con la historia bloqueada, entre 0 y N hay al menos un hueco para N capítulos.
+    update public.fanfic_capitulos set orden=(
+      select pos from generate_series(0,(select count(*) from public.fanfic_capitulos where historia_id=h.id)) as g(pos)
+      where not exists (select from public.fanfic_capitulos where historia_id=h.id and orden=g.pos)
+      limit 1
+    ) where id=c.id;
     update public.fanfic_capitulos set orden=c.orden where id=vecino.id;
     update public.fanfic_capitulos set orden=vecino.orden where id=c.id;
    else raise exception 'Acción inválida';end if;
