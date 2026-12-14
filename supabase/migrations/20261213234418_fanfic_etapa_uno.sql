@@ -1,3 +1,5 @@
+DO $atomic$
+BEGIN
 -- Ejecutar dentro de una transacción. Solo sobre el piloto vacío inspeccionado.
 set local lock_timeout='5s';
 lock table public.fanfic_escritores, public.fanfic_historias, public.fanfic_capitulos in access exclusive mode;
@@ -160,3 +162,6 @@ revoke all on function public.fanfic_operar(text,uuid,integer,uuid,text,text,uui
 grant execute on function public.fanfic_operar(text,uuid,integer,uuid,text,text,uuid,boolean),
   public.fanfic_enviar_revision(uuid),public.fanfic_aprobar_primera_historia(uuid)
   to authenticated;
+
+END;
+$atomic$;

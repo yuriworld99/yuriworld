@@ -12,15 +12,33 @@ const op=async(d,action,id=null,v=null,c=null,body='Texto',confirm=true)=>
 const chapter=(id,n)=>one(a,'select * from fanfic_capitulos where historia_id=$1 and orden=$2',[id,n]);
 async function race(first,second,error){
   await a.query('begin');
-  await first();
-  const pending=assert.rejects(second(),error);
-  const {blocked}=await one(a,'select $1::int=any(pg_blocking_pids($2)) blocked from pg_sleep(0.1)',[a.processID,b.processID]);
-  await a.query('commit');
-  await pending;
-  assert(blocked);
+  const start=performance.now();
+  let pending, failure, observed, released, finished, issued;
+  try {
+    await first();
+    issued=performance.now();
+    pending=second().catch(e=>{failure=e;}).finally(()=>{finished=performance.now();});
+    while(!finished && performance.now()-issued<600){
+      const {blocked}=await one(a,'select pg_backend_pid()=any(pg_blocking_pids($1)) blocked',[b.processID]);
+      if(blocked){observed=performance.now();break;}
+      await new Promise(resolve=>setTimeout(resolve,5));
+    }
+    assert(observed,'No se observó bloqueo entre A y B');
+    await a.query('commit');
+    released=performance.now();
+  } finally {
+    if(!released) await a.query('rollback');
+    await pending;
+  }
+  assert.match(failure?.message || '',error);
+  const ms=n=>Number(n.toFixed(2));
+  console.log({primera_ms:ms(issued-start),sincronizacion_ms:ms(observed-issued),
+    commit_ms:ms(released-observed),segunda_total_ms:ms(finished-issued),
+    tras_commit_ms:ms(Math.max(0,finished-released))});
 }
 async function test(){
   await Promise.all([a.connect(),b.connect()]);
+  for(const db of [a,b]) await db.query("set statement_timeout='3s';set lock_timeout='1500ms';set idle_in_transaction_session_timeout='4s'");
   await a.query('set role anon');
   await assert.rejects(op(a,'crear'),/permission denied/);
   await assert.rejects(a.query('select * from fanfic_historias'),/permission denied/);
@@ -64,7 +82,8 @@ async function test(){
   await op(b,'revocar');
   await assert.rejects(op(a,'publicar_capitulo',j,6,(await chapter(j,3)).id),/orden/);
   await login(b,1);
-  await race(()=>op(a,'publicar_capitulo',j,6,k),()=>op(b,'guardar',j,6,k),/Versión/);
+  await race(()=>op(a,'publicar_capitulo',j,6,k),()=>op(b,'publicar_capitulo',j,6,k),/Versión/);
+  assert.equal((await one(a,"select count(*)::int n from fanfic_capitulos where historia_id=$1 and estado='publicado'",[j])).n,2);
   assert.equal((await chapter(j,2)).contenido,'Editado');
   await login(b,2);
   await op(b,'retirar',j,7);

@@ -1,11 +1,11 @@
 # Piloto cerrado de Fanfiction
 
-La migración requiere autorización previa. El script de tests es exclusivamente local.
+La migración 20261213234418 ya está instalada. No reaplicar. Las pruebas con escrituras son exclusivamente locales.
 La rama parte de 63b93be. El menú sigue reservado a administradores.
 El único administrador actual puede aprobar su propia primera historia en un paso separado y gestionar su propia sanción.
 La declaración Yuri/GL es obligatoria en cada guardado y no clasifica el texto automáticamente.
 
-## Antes de aplicar
+## Procedimiento histórico
 
 1. Mantener el frontend anterior. Comprobar que las tres tablas siguen vacías, RLS activo, solo las nueve políticas del rollback y los mismos permisos y funciones. Revisar diferencias contra el rollback y abortar si hay cambios.
 2. Guardar una copia de las definiciones y ACL actuales. Ejecutar la migración completa en una única transacción. En psql usar -1 y ON_ERROR_STOP=1. El bloqueo exclusivo puede interrumpir brevemente lecturas y escrituras del piloto. La espera se limita a cinco segundos por bloqueo.
@@ -30,3 +30,39 @@ Usar un clúster PostgreSQL vacío y descartable, PGHOST apuntando a un socket U
 2. Ejecutar la migración en una transacción, el rollback, y la migración de nuevo.
 3. Ejecutar `node supabase/tests/fanfic.cjs` y `node supabase/tests/fanfic_ui.cjs` desde la raíz.
 4. Verificar que el rollback ahora falla con Piloto con datos. Descartar el clúster local.
+
+## Correspondencia del historial
+
+El archivo 20261213234418_fanfic_etapa_uno.sql reemplaza al anterior 20261213000100_fanfic_etapa_uno.sql. No son dos migraciones. Se envió el contenido original de be5d725 dentro de una única sentencia DO con delimitador $atomic$, BEGIN y END, sin capturar errores y sin COMMIT interno, mediante apply_migration con nombre fanfic_etapa_uno. El historial registró una sola sentencia. El SHA-256 de sus bytes UTF-8, sin salto final, coincide con el archivo actualizado.
+
+    0306f6c04ebc712ec53c82ce9768715e690047d6820c3404e300c10dfaa36991
+
+Las cuatro migraciones previas del piloto (20261213115737, 20261213115822, 20261213120118 y 20261213120323) no están en esta rama. La fixture reproduce el esquema necesario solo para pruebas. No sincronizar a ciegas el historial remoto con esta carpeta.
+
+## Concurrencia
+
+fanfic.cjs utiliza dos conexiones persistentes al mismo clúster desechable y cuatro conflictos. Probar guardar frente a revisión, sanción frente a aprobación y publicación doble tanto de historia como de capítulo. A conserva el bloqueo hasta observar su PID en pg_blocking_pids del PID conocido de B. La lectura de pg_stat_activity puede conservar una lista anterior a la conexión B dentro de la transacción. Se reprodujo localmente y pg_stat_clear_snapshot actualizó la lista. La prueba corregida evita enumerar sesiones.
+
+El sondeo cada 5 ms tiene un presupuesto de 600 ms. Los límites de espera de bloqueo, sentencia y transacción inactiva son 1,5 s, 3 s y 4 s. Un timeout no cuenta como rechazo funcional. El informe usa reloj monotónico del cliente. La primera operación, sincronización, confirmación y tiempo posterior a la confirmación se miden por separado. El total de B incluye la espera. Las mediciones incluyen transporte y no equivalen a tiempo de CPU.
+
+Para repetir en un entorno remoto se necesitan dos conexiones persistentes, transacciones con PID estable y datos desechables autorizados. No usar el cargador local de roles, la fixture ni test.uid en producción. Registrar ambos PID antes de iniciar A. Usar el mismo protocolo de observación y abortar si no hay solapamiento.
+
+## Chromium
+
+Desde la raíz, con Playwright, /usr/bin/chromium y SDK_FILE apuntando al archivo JavaScript de @supabase/supabase-js@2 de jsDelivr. Usar el almacén de CA de confianza del entorno.
+
+- Ejecutar node supabase/tests/anonimo.cjs para la comprobación sin sesión. Solo permite lecturas remotas. Comprueba denegaciones de las tres tablas y carga ocho páginas sin entrar en cuentas.
+- Para chromium.cjs preparar una base local nueva con la fixture y la migración, sin ejecutar antes fanfic.cjs en esa base. Si el clúster ya tiene los roles anon y authenticated, omitir las dos líneas CREATE ROLE. Usar PostgREST 13.0.7 con un usuario local que pueda cambiar a esos roles. Configurar en la misma shell y ejecutar PostgREST en segundo plano.
+
+```sh
+export PGRST_DB_URI="postgresql://postgres@/$PGDATABASE?host=$PGHOST"
+export PGRST_DB_ANON_ROLE=anon PGRST_SERVER_HOST=127.0.0.1 PGRST_SERVER_PORT=3456
+export PGRST_JWT_SECRET=$(openssl rand -hex 32)
+postgrest &
+pid=$!
+trap 'kill "$pid"' EXIT
+sleep 1
+node supabase/tests/chromium.cjs
+```
+
+Las sesiones son locales con JWT efímeros. Se reemplaza el endpoint Auth de usuario en el navegador. Los datos y las RPC pasan por PostgREST y PostgreSQL reales en local. No equivale a probar GoTrue ni sesiones autenticadas de Supabase remoto. No guardar secretos ni copias de datos reales en Git.

@@ -17,6 +17,19 @@
     const lista = porId("lista");
     const usuario = sesion.session.user.id;
     let edicion;
+    let cerrado = false;
+    function cerrarEditor() {
+      cerrado = true;
+      piloto.hidden = true;
+      porId("editor").hidden = true;
+      lista.replaceChildren();
+      formulario.reset();
+      edicion = null;
+      estado.textContent = "Sesión finalizada. Volvé a iniciar sesión y recargá la página.";
+    }
+    supabaseClient.auth.onAuthStateChange?.((evento, actual) => {
+      if (evento === "SIGNED_OUT" || (actual && actual.user.id !== usuario)) cerrarEditor();
+    });
 
     function nodo(padre, tipo, texto) {
       const el = document.createElement(tipo);
@@ -41,7 +54,7 @@
 
     async function ejecutar(params) {
       const acciones = porId("acciones");
-      if (acciones.disabled) return;
+      if (cerrado || acciones.disabled) return;
       acciones.disabled = true;
       aviso.textContent = "Procesando…";
       let guardado = false;
@@ -55,6 +68,10 @@
         await cargar();
         aviso.textContent = guardado ? "Cambios guardados." : "Lista actualizada.";
       } catch (error) {
+        if (["PGRST301","PGRST303","42501"].includes(error.code) || error.message === "Acceso denegado") {
+          cerrarEditor();
+          return;
+        }
         aviso.textContent = (guardado ? "Cambios guardados. Error al actualizar la lista. " : "") + error.message;
       } finally {
         acciones.disabled = false;
@@ -117,6 +134,7 @@
       if (historias.error) throw historias.error;
       const autores = await supabaseClient.from("fanfic_escritores").select("user_id,bloqueado,habilitado");
       if (autores.error) throw autores.error;
+      if (cerrado) return;
       porId("editor").hidden = false;
       lista.replaceChildren();
       for (const h of historias.data) mostrar(h, autores.data.find(a => a.user_id === h.autor_id));

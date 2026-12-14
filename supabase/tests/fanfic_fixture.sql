@@ -2,7 +2,7 @@
 create role anon;
 create role authenticated;
 create schema auth;
-create function auth.uid() returns uuid language sql as $$ select current_setting('test.uid')::uuid $$;
+create function auth.uid() returns uuid language sql as $$ select coalesce(current_setting('test.uid',true),current_setting('request.jwt.claims',true)::json->>'sub')::uuid $$;
 grant usage on schema auth to authenticated;
 create table profiles(id uuid primary key);
 insert into profiles select lpad(i::text,32,'0')::uuid from generate_series(1,3) i;
