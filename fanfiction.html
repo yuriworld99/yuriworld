@@ -3,6 +3,8 @@
 <link rel="stylesheet" href="css/biblioteca.css?v=2">
 <link rel="stylesheet" href="css/comunidad.css">
 <link rel="stylesheet" href="css/fanfiction.css">
+<link rel="stylesheet" href="js/vendor/quill/quill.core.css">
+<link rel="stylesheet" href="css/fanfiction-capitulos.css">
 </head>
 <body>
 <main class="ff">
@@ -60,6 +62,49 @@
       <details id="gestion"><summary>Administrar sanciones</summary><div id="autores"></div></details>
     </fieldset>
   </section>
+  <section id="taller" hidden aria-label="Editor de capítulos">
+    <div class="fila">
+      <button id="volverCap" class="bib-btn">← Historias</button>
+      <h2 id="obraCap"></h2>
+      <button class="bib-btn" id="historialCap">Historial</button>
+      <button class="bib-btn" id="previaCap">Vista previa</button>
+      <button class="bib-btn activo" id="guardarCap">Guardar borrador</button>
+    </div>
+    <div class="fila capEstado">
+      <span id="estadoCap" role="status"></span>
+      <span id="conteoCap"></span>
+    </div>
+    <div class="bloque manuscrito">
+      <label class="tituloCap">Título del capítulo<input maxlength="150" id="tituloCap" placeholder="Escribí un título"></label>
+      <details id="organizarCap">
+        <summary>Tipo, volumen, parte y notas de autor</summary>
+        <div class="campos">
+          <label>Tipo<select id="tipoCap"><option>Capítulo</option><option>Prólogo</option><option>Epílogo</option><option>Especial</option></select></label>
+          <label>Volumen<input id="volumenCap" maxlength="100"></label>
+          <label>Parte<input id="parteCap" maxlength="100"></label>
+        </div>
+        <label>Nota inicial<textarea id="inicioCap" maxlength="3000" rows="2"></textarea></label>
+        <label>Nota final<textarea id="finCap" maxlength="3000" rows="2"></textarea></label>
+      </details>
+      <div id="barraCap" role="group" aria-label="Formato del capítulo"></div>
+      <div id="buscarCap" hidden class="fila">
+        <input aria-label="Buscar texto" placeholder="Buscar texto" id="consultaCap">
+        <input aria-label="Reemplazar por" placeholder="Reemplazar por" id="cambioCap">
+        <button class="bib-btn" id="siguienteCap">Buscar siguiente</button>
+        <button class="bib-btn" id="reemplazarCap">Reemplazar</button>
+        <button class="bib-btn" id="todosCap">Reemplazar todo</button>
+      </div>
+      <div id="papel"></div>
+      <input type="file" hidden id="imagenCap" accept="image/jpeg,image/png,image/webp">
+      <input type="file" hidden id="archivoCap" accept=".txt,.docx">
+      <label><input id="yuriCap" type="checkbox"> Confirmo que el contenido es exclusivamente Yuri/GL.</label>
+      <small>El autoguardado en la nube requiere un título y la confirmación Yuri/GL. Ctrl + S guarda el borrador.</small>
+    </div>
+    <dialog id="modalCap" aria-label="Revisión del capítulo">
+      <div class="fila"><h2 id="nombreModal"></h2><button class="bib-btn" id="cerrarCap">Cerrar</button></div>
+      <div id="contenidoModal"></div>
+    </dialog>
+  </section>
   <details id="piloto" hidden><summary>Diagnóstico administrativo</summary>
     <button class="bib-btn" id="comprobar">Comprobar conexión</button><p id="resultado" role="status"></p>
   </details>
@@ -73,4 +118,7 @@
   <a class="drawer-enlace" href="foro.html">Comunidad</a>
   <nav class="drawer-menu"></nav>
 </div></aside>
-<button id="btn-tema" type="button"></button><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="js/supabase.js?v=4"></script><script src="js/tema.js"></script><script src="js/fanfiction-ficha.js?v=2"></script><script src="js/fanfiction-piloto.js?v=4"></script></body></html>
+<button id="btn-tema" type="button"></button><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="js/supabase.js?v=4"></script><script src="js/tema.js"></script><script src="js/fanfiction-ficha.js?v=2"></script><script src="js/vendor/quill/quill.js"></script>
+<script src="js/fanfiction-documentos.js"></script>
+<script src="js/fanfiction-capitulos.js"></script>
+<script src="js/fanfiction-piloto.js?v=5"></script></body></html>

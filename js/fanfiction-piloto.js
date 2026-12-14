@@ -31,8 +31,10 @@
       edicion=null;
     }
     let cerrado = false;
+    const taller = crearTaller(porId,nodo,usuario,()=>{piloto.hidden=false;porId("editor").hidden=false;return ejecutar();},cerrarEditor);
     function cerrarEditor() {
       cerrado = true;
+      taller.cerrar();
       piloto.hidden = true;
       porId("editor").hidden = true;
       lista.replaceChildren();
@@ -85,7 +87,9 @@
       let guardado = false;
       try {
         if (params) {
-          const {error} = await supabaseClient.rpc(["crear","editar","eliminar"].includes(params.p_accion)?"fanfic_ficha":"fanfic_operar", params);
+          const metodo = params.p_capitulo && params.p_accion!=="publicar_capitulo" ? "fanfic_capitulo" :
+            ["crear","editar","eliminar"].includes(params.p_accion)?"fanfic_ficha":"fanfic_operar";
+          const {error}=await supabaseClient.rpc(metodo,params);
           if (error) throw error;
           guardado = true;
           window.scrollTo({top:0,behavior:"instant"});
@@ -116,7 +120,7 @@
           aviso.textContent = "Guardá o cancelá la edición primero.";
           return;
         }
-        const pregunta=params.p_accion==="eliminar"
+        const pregunta=params.p_capitulo ? "¿"+nombre+"?" : params.p_accion==="eliminar"
           ? "¿Eliminar definitivamente «"+filas.find(h=>h.id===params.p_historia).titulo+"» y todos sus capítulos y portada? Esta acción no se puede deshacer."
           : "¿" + nombre + "?";
         if (confirm(pregunta)) ejecutar(params);
@@ -136,12 +140,15 @@
         accion(grupo,"Eliminar borrador",{...base,p_accion:"eliminar"});
       }
       let siguiente = true;
-      for (const c of h.fanfic_capitulos.sort((a,b) => a.orden-b.orden)) {
+      const capitulos=h.fanfic_capitulos.sort((a,b)=>a.orden-b.orden);
+      const secciones=[];
+      for (const [i,c] of capitulos.entries()) {
         const detalle = nodo(grupo,"details","");
         nodo(detalle,"summary",c.orden + ". " + c.titulo + " · " + c.estado);
+        secciones.push(detalle);
         const esSiguiente=siguiente;
         if (c.estado==="borrador") siguiente=false;
-        const cuerpo=nodo(detalle,"p","");
+        const cuerpo=nodo(detalle,"div","");
         cuerpo.style.whiteSpace="pre-wrap";
         let cargando=false;
         detalle.ontoggle=async () => {
@@ -149,7 +156,7 @@
           cargando=true;
           cuerpo.textContent="Cargando capítulo…";
           const {data,error}=await supabaseClient.from("fanfic_capitulos")
-            .select("contenido,fanfic_historias!inner(version)")
+            .select("contenido,documento,updated_at,fanfic_historias!inner(version)")
             .eq("historia_id",h.id).eq("id",c.id).single();
           if (cerrado || !detalle.isConnected) return;
           if (["PGRST301","PGRST303","42501"].includes(error?.code)) return cerrarEditor();
@@ -158,18 +165,31 @@
             cargando=false;
             return;
           }
-          cuerpo.textContent=data.contenido;
+          cuerpo.replaceChildren();
+          cuerpo.style.whiteSpace="normal";
+          taller.leer(cuerpo,data);
+          const acciones=nodo(detalle,"div","");
+          acciones.className="fila";
+          for(const [dir,label] of [[-1,"← Anterior"],[1,"Siguiente →"]]){
+            if (capitulos[i+dir]) nodo(acciones,"button",label).onclick=()=>{
+              detalle.open=false;
+              const otro=secciones[i+dir];otro.open=true;otro.scrollIntoView({block:"center"});
+            };
+          }
+          const cap={...base,p_capitulo:c.id};
+          if(editable) accion(acciones,"Duplicar capítulo",{...cap,p_accion:"duplicar",p_yuri:true});
           if (editable && c.estado==="borrador") {
-            const cap={...base,p_capitulo:c.id};
-            nodo(detalle,"button","Editar capítulo").onclick=()=>
-              editar("Editar capítulo",{...cap,p_accion:"guardar"},c.titulo,data.contenido);
+            nodo(acciones,"button","Editar capítulo").onclick=()=>taller.abrir(h,{...c,...data});
+            if (capitulos[i-1]?.estado==="borrador") accion(acciones,"Subir capítulo",{...cap,p_accion:"subir"});
+            if (capitulos[i+1]?.estado==="borrador") accion(acciones,"Bajar capítulo",{...cap,p_accion:"bajar"});
+            accion(acciones,"Eliminar capítulo",{...cap,p_accion:"eliminar"});
             if (esSiguiente && h.visibilidad==="publicada")
               accion(detalle,"Publicar capítulo",{...cap,p_accion:"publicar_capitulo"},autor.bloqueado);
           }
         };
       }
       if (editable) nodo(grupo,"button","Agregar capítulo").onclick = () =>
-        editar("Nuevo capítulo",{...base,p_accion:"agregar"});
+        taller.abrir(h);
       if (propia && h.visibilidad === "borrador" && h.fanfic_capitulos.length) {
         accion(grupo,autor.habilitado ? "Publicar historia" : "Enviar a revisión",
           {...base,p_accion:autor.habilitado ? "publicar" : "revision"},autor.bloqueado);

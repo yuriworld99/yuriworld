@@ -1,0 +1,37 @@
+#taller { --letra: 18px; margin: 18px auto; }
+#taller .fila { gap: 8px; }
+#taller h2 { font-size: 1.25rem; }
+#taller .capEstado { justify-content: space-between; color: var(--texto-suave); font-size: .9rem; margin: 14px 0; }
+#estadoCap { color: var(--violeta-texto); font-weight: 600; }
+.ff .manuscrito { padding: clamp(12px,3vw,36px); }
+#taller #tituloCap { border: 0; border-bottom: 2px solid var(--borde-medio); border-radius: 0; font-size: 1.45rem; font-weight: bold; padding-left: 0; }
+#barraCap { position: sticky; top: 70px; z-index: 3; display:flex; flex-wrap:wrap; gap:4px; background:var(--fondo-suave); padding:7px; border-radius:14px; margin:12px 0; }
+#barraCap button,#barraCap select { min-width:40px; padding:6px 9px; border-radius:10px; font-size:.94rem; margin:0; width:auto; }
+#barraCap button:hover,#barraCap [aria-pressed=true] { background:var(--violeta); color:var(--blanco); }
+#buscarCap input { flex:1 1 160px; }
+.ff .ql-container,.ff .ql-editor { height:auto; font:inherit; }
+.ff .ql-editor { font-size:var(--letra,17px); line-height:1.8; padding:12px 0; color:var(--texto); overflow:visible; overflow-wrap:anywhere; }
+.ff .ql-editor p { color:inherit; margin:0; }
+.ff .ql-editor h2,.ff .ql-editor h3 { margin: .7em 0; border:0; padding:0; }
+.ff .ql-editor blockquote,.ff .notaCap { border-left:4px solid var(--violeta-texto); padding:8px 16px; background:var(--fondo-suave); margin:12px 0; white-space:pre-wrap; }
+.ff .ql-editor hr { width:38%; margin:2em auto; border:0; border-top:2px solid var(--borde-medio); }
+.ff .ql-editor img { max-width:100%; height:auto; border-radius:12px; }
+#papel .ql-editor { min-height:48dvh; padding-bottom:18dvh; cursor:text; scroll-margin:180px; }
+#papel .ql-editor.ql-blank::before { color:var(--texto-suave); left:0; pointer-events:none; }
+#papel,.ff .lecturaCap { max-width:74ch; margin:auto; }
+#modalCap { width:min(920px,94vw); }
+#modalCap > .fila { position:sticky; top:-20px; padding:12px 0; background:var(--superficie); z-index:4; }
+#contenidoModal .fila { margin:12px 0; }
+#contenidoModal .comparar { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr)); gap:18px; }
+#taller.enfoque,#taller:fullscreen { position:fixed; inset:0; z-index:1200; margin:0; padding:16px; background:var(--fondo); overflow:auto; }
+#taller.enfoque #barraCap,#taller:fullscreen #barraCap { top:0; }
+body:has(#taller.enfoque) { overflow:hidden; }
+@media(max-width:800px) {
+ #barraCap { position:static; }
+ #barraCap button,#barraCap select { flex-grow:1; min-width:44px; }
+ #taller .fila button { flex:1 1 auto; }
+ #taller .fila h2 { flex-basis:100%; }
+ #taller .manuscrito { padding:10px; }
+ #taller.enfoque { padding:8px; }
+ #papel .ql-editor { min-height:52dvh; }
+}

@@ -78,22 +78,6 @@ function configurarFichas(id, nodo, form, aviso) {
     cambio=""; mostrar(null); id("archivo").value="";
     form.dispatchEvent(new Event("input"));
   };
-  // Chromium añade un perfil ICC. Conservar únicamente el fotograma VP8 del lienzo.
-  function fotograma(base64) {
-    const raw=atob(base64);
-    const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));
-    const view=new DataView(bytes.buffer);
-    for (let i=12;i+8<=raw.length;) {
-      const tam=view.getUint32(i+4,true);
-      const fin=i+8+tam+(tam%2);
-      if (raw.slice(i,i+4)==="VP8 " && fin<=raw.length) {
-        const n=fin-i+4;
-        return btoa("RIFF"+String.fromCharCode(n&255,(n>>8)&255,(n>>16)&255,0)+"WEBP"+raw.slice(i,fin));
-      }
-      i=fin;
-    }
-    throw Error("El navegador no pudo codificar la portada.");
-  }
   id("archivo").onchange=async e=>{
     const file=e.target.files[0];
     if (!file) return;
