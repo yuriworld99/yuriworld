@@ -47,6 +47,8 @@
 
   estado.hidden = true;
   contenido.hidden = false;
+  window.FanficPublicacion?.panel(document.getElementById("admin-ff"));
+  if(location.hash==="#admin-ff")document.getElementById("admin-ff").open=true;
 
   function crearParrafo(clase, texto) {
     const parrafo = document.createElement("p");
@@ -90,6 +92,7 @@
       const { count } = await supabaseClient
         .from("denuncias")
         .select("id", { count: "exact", head: true })
+        .not("tipo","in","(fanfic_historia,fanfic_capitulo)")
         .eq("estado", nombre);
       document.getElementById("conteo-" + nombre).textContent = count || 0;
     }
@@ -284,6 +287,7 @@
     const { data: denuncias, error } = await supabaseClient
       .from("denuncias")
       .select("id, tipo, objeto_id, motivo, detalle, estado, created_at, denunciante_id")
+      .not("tipo","in","(fanfic_historia,fanfic_capitulo)")
       .eq("estado", estadoActual)
       .order("created_at", { ascending: false })
       .limit(50);

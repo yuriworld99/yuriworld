@@ -109,6 +109,13 @@
   }
 
   function textoDeGrupo(grupo, nombres) {
+    const avisos={
+      ff_aprobar:"Tu primera historia fue aprobada.",ff_rechazar:"Tu historia volvió a borradores. Revisá el motivo.",
+      ff_corregir:"Hay correcciones pendientes en tu historia.",ff_programada:"Se publicó tu contenido programado.",
+      ff_error:"No se publicó tu contenido. Revisá la programación.",ff_retirar:"Moderación retiró contenido de tu obra.",
+      ff_sancionar:"Se restringió tu publicación. Podés editar borradores.",ff_revocar:"Ya podés volver a publicar."
+    };
+    if(Object.hasOwn(avisos,grupo.tipo))return {sujeto:"Fanfiction",accion:avisos[grupo.tipo],actores:[]};
     const actores = [];
     grupo.filas.forEach(function (fila) {
       if (!actores.includes(fila.actor_id)) actores.push(fila.actor_id);
@@ -159,7 +166,7 @@
 
     const iconoCaja = document.createElement("div");
     iconoCaja.className = "nx-icono " + (grupo.tipo === "me_gusta_respuesta" ? "me_gusta" : grupo.tipo);
-    iconoCaja.innerHTML = ICONOS[grupo.tipo] || "";
+    iconoCaja.innerHTML = ICONOS[grupo.tipo] || (grupo.tipo.startsWith("ff_") ? ICONOS.cita : "");
 
     const cuerpoItem = document.createElement("div");
     cuerpoItem.className = "nx-cuerpo";
@@ -228,7 +235,7 @@
     }
 
     const destino =
-      grupo.tipo === "seguidor"
+      grupo.tipo.startsWith("ff_") ? "fanfiction.html" : grupo.tipo === "seguidor"
         ? "perfil.html?id=" + encodeURIComponent(grupo.filas[0].actor_id)
         : "publicacion.html?id=" + encodeURIComponent(grupo.publicacion_id);
 
