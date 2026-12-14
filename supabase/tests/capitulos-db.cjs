@@ -1,0 +1,50 @@
+const assert=require("node:assert/strict");
+const {Client}=require("pg");
+assert(process.env.PGHOST?.startsWith("/") && process.env.PGDATABASE==="etapa3");
+const a=new Client(), b=new Client();
+const d={tipo:"Capítulo",volumen:"I",parte:"",inicio:"",fin:"",ops:[{insert:"Ejemplo\n"}]};
+const ficha={idioma:"Español",formato:"Serie",estado:"en_curso",edad:"16+",canon:"Fiel",fandom:"Sailor Moon",otros:"",personajes:"Haruka, Michiru",parejas:"",crossover:false,au:false,derivada:true,relacion:"Romántica",generos:"Drama",etiquetas:"",avisos:""};
+const login=(c,n)=>c.query("set statement_timeout='5s';set role authenticated;set test.uid='"+String(n).padStart(32,'0')+"'");
+async function run(){
+ await a.connect(); await b.connect();
+ await login(a,1);await login(b,2);
+ const h=(await a.query("select fanfic_ficha('crear',null,null,'El rumor de las olas','Una tarde de verano',true,$1) h",[ficha])).rows[0].h;
+ if(process.argv.includes("--preparar"))return;
+ const rpc=async(c,act,v,id=null,doc=d,rev=null)=>(await c.query("select fanfic_capitulo($1,$2,$3,$4,'Una carta',$5,true,$6) r",[act,h,v,id,doc,rev])).rows[0].r;
+ await assert.rejects(rpc(b,"agregar",1),/elegible/);
+ await assert.rejects(b.query("select * from fanfic_claves"),/permission/);
+ await assert.rejects(a.query("delete from fanfic_versiones"),/permission/);
+ for(const ops of [[{insert:"x",attributes:{link:"javascript:alert(1)"}}],[{insert:{image:"https://example.org"}}],[{insert:"x",attributes:{onclick:"x"}}],[{insert:"X".repeat(250002)}]]){
+   await assert.rejects(rpc(a,"agregar",1,null,{...d,ops}));
+ }
+ const c=(await rpc(a,"agregar",1)).id;
+ await login(b,1);
+ const carrera=await Promise.allSettled([rpc(a,"guardar",2,c,{...d,inicio:"A"}),rpc(b,"guardar",2,c,{...d,inicio:"B"})]);
+ assert.equal(carrera.filter(x=>x.status==="fulfilled").length,1);
+ assert.match(carrera.find(x=>x.status==="rejected").reason.message,/desactualizada/);
+ const dup=(await rpc(a,"duplicar",3,c)).id;
+ await rpc(a,"subir",4,dup);
+ assert.equal((await a.query("select orden from fanfic_capitulos where id=$1",[dup])).rows[0].orden,1);
+ await rpc(a,"eliminar",5,dup);
+ const old=await a.query("select id from fanfic_versiones where capitulo=$1",[c]);
+ assert.equal(old.rowCount,1);
+ await login(b,2);
+ assert.equal((await b.query("select * from fanfic_versiones where capitulo=$1",[c])).rowCount,0);
+ await rpc(a,"restaurar",6,c,null,old.rows[0].id);
+ await a.query("select fanfic_operar('guardar',$1,7,$2,'Anterior','Texto plano',null,true)",[h,c]);
+ const legacy=(await a.query("select orden,documento,contenido from fanfic_capitulos where id=$1",[c])).rows[0];
+ assert.deepEqual(legacy,{orden:1,documento:null,contenido:"Texto plano"});
+ await rpc(a,"guardar",8,c);
+ await a.query("select fanfic_operar('revision',$1,9)",[h]);
+ await assert.rejects(rpc(a,"guardar",10,c),/elegible/);
+ await a.query("select fanfic_operar('aprobar',$1,10)",[h]);
+ await assert.rejects(rpc(a,"eliminar",11,c),/editable/);
+ const otro=(await rpc(a,"agregar",11)).id;
+ await assert.rejects(rpc(a,"subir",12,otro),/protegido/);
+ await login(b,3);
+ await assert.rejects(rpc(b,"agregar",12),/Acceso/);
+ await b.query("set role anon");
+ await assert.rejects(rpc(b,"agregar",12),/permission/);
+ console.log("OK permisos, imágenes y enlaces inválidos, límite, dos conexiones, versiones, compatibilidad, aprobación y orden");
+}
+run().catch(e=>{console.error(e.message,e.where);process.exitCode=1}).finally(()=>Promise.all([a.end(),b.end()]));
