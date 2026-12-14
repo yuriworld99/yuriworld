@@ -1,22 +1,76 @@
 <!DOCTYPE html>
-<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fanfiction - YuriWorld</title><script>(function(){try{document.documentElement.dataset.theme=localStorage.getItem("tema")|| (matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");}catch(e){}})();</script><link rel="stylesheet" href="css/style.css?v=5"><link rel="stylesheet" href="css/admin.css?v=2"></head><body><main class="admin"><a href="index.html">Volver a YuriWorld</a><h1>Fanfiction</h1><p id="estado" role="status">Comprobando permisos...</p><section id="piloto" hidden><h2>Zona de pruebas</h2><p>Fanfiction Yuri/GL · Acceso administrativo. La sección aún no está abierta al público.</p><button id="comprobar" type="button">Comprobar conexión</button><p id="resultado" role="status"></p></section>
-<section id="editor" hidden>
-  <h2>Historias Yuri/GL</h2>
-  <p>La primera historia requiere revisión. Después podés publicar directamente. Solo se pueden editar borradores.</p>
-  <p role="status" id="aviso"></p>
-  <fieldset id="acciones">
-    <button type="button" id="nueva">Nueva historia</button>
-    <button type="button" id="actualizar">Actualizar lista</button>
-    <form id="borrador" hidden>
-      <h3 id="operacion"></h3>
-      <label>Título <input name="titulo" maxlength="150" required></label>
-      <label><span id="campo"></span>
-        <textarea name="texto" rows="10" style="display:block;width:100%;box-sizing:border-box"></textarea>
-      </label>
-      <label><input type="checkbox" required> Confirmo que el contenido es exclusivamente Yuri/GL.</label>
-      <button>Guardar borrador</button>
-      <button type="button" id="cancelar">Cancelar</button>
-    </form>
-    <div id="lista"></div>
-  </fieldset>
-</section></main><button id="btn-tema" type="button"></button><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="js/supabase.js?v=4"></script><script src="js/tema.js"></script><script src="js/fanfiction-piloto.js?v=3"></script></body></html>
+<html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Fanfiction - YuriWorld</title><script>(function(){try{document.documentElement.dataset.theme=localStorage.getItem("tema")|| (matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");}catch(e){}})();</script><link rel="stylesheet" href="css/style.css?v=5">
+<link rel="stylesheet" href="css/biblioteca.css?v=2">
+<link rel="stylesheet" href="css/comunidad.css">
+<link rel="stylesheet" href="css/fanfiction.css">
+</head>
+<body>
+<main class="ff">
+  <div class="fila">
+    <button id="boton-menu" class="bib-btn" aria-label="Abrir menú" aria-controls="drawer" aria-expanded="false">☰</button>
+    <h1>Fanfiction</h1>
+    <span class="sello">Yuri/GL · Privado</span>
+  </div>
+  <p id="estado" role="status">Comprobando permisos…</p>
+  <section id="editor" hidden>
+    <fieldset id="acciones">
+      <div id="panel">
+        <div class="fila">
+          <h2>Mis historias</h2>
+          <button id="nueva" class="bib-btn activo">Nueva historia</button>
+        </div>
+        <p>La primera historia requiere aprobación. Después podés publicar directamente.</p>
+        <div id="filtros">
+          <input type="search" id="buscar" aria-label="Buscar por título" placeholder="Buscar por título">
+          <button id="actualizar" class="bib-btn">Actualizar lista</button>
+          <details><summary>Filtros y orden</summary>
+            <div class="campos">
+              <label>Fandom<input id="fandomFiltro" type="search"></label>
+              <label>Género<input id="generoFiltro" type="search"></label>
+              <label>Estado de la obra<select id="obra"><option value="">Todos</option></select></label>
+              <label>Publicación<select id="publicacion"><option value="">Todas</option></select></label>
+              <label>Ordenar por<select id="orden"><option value="updated_at">Última actualización</option><option value="created_at">Creación</option><option value="titulo">Título A–Z</option></select></label>
+              <label>Mostrar<select id="alcance"><option value="mis">Mis historias</option><option value="todas">Moderación</option></select></label>
+            </div>
+          </details>
+        </div>
+      </div>
+      <form id="borrador" hidden>
+        <div class="fila"><h2 id="operacion"></h2><button type="button" id="cancelar" class="bib-btn">Cancelar</button></div>
+        <div class="bloque">
+          <label>Título<input name="titulo" maxlength="150" required></label>
+          <label><span id="campo"></span><textarea name="texto" rows="5"></textarea></label>
+          <fieldset id="datos">
+            <div class="fila portada">
+              <div id="muestra"></div>
+              <div><label>Portada<input id="archivo" type="file" accept="image/jpeg,image/png,image/webp"></label>
+              <p>JPG, PNG o WebP · Hasta 5 MB · Recorte 2:3</p>
+              <button type="button" id="quitar" class="bib-btn">Quitar portada</button></div>
+            </div>
+            <div id="secciones"></div>
+            <label><input type="checkbox" name="derivada" required> Esta historia se basa en una obra y personajes existentes.</label>
+          </fieldset>
+          <label><input type="checkbox" name="yuri" required> Confirmo que el contenido es exclusivamente Yuri/GL.</label>
+        </div>
+        <div class="fila"><button class="bib-btn activo">Guardar borrador</button>
+        <button type="button" id="prever" class="bib-btn">Vista previa</button></div>
+      </form>
+      <p role="status" id="aviso"></p>
+      <div id="lista"></div>
+      <details id="gestion"><summary>Administrar sanciones</summary><div id="autores"></div></details>
+    </fieldset>
+  </section>
+  <details id="piloto" hidden><summary>Diagnóstico administrativo</summary>
+    <button class="bib-btn" id="comprobar">Comprobar conexión</button><p id="resultado" role="status"></p>
+  </details>
+  <dialog id="vista" aria-label="Vista previa"><div id="resumen"></div><form method="dialog"><button class="bib-btn">Cerrar</button></form></dialog>
+</main>
+<div id="drawer-fondo" class="drawer-fondo" hidden></div>
+<aside id="drawer" class="drawer" inert aria-hidden="true"><div id="drawer-cuerpo">
+  <button id="cerrar-menu" class="bib-btn">Cerrar menú</button>
+  <a class="drawer-enlace" href="index.html">YuriWorld</a>
+  <a class="drawer-enlace" href="perfil.html">Mi perfil</a>
+  <a class="drawer-enlace" href="foro.html">Comunidad</a>
+  <nav class="drawer-menu"></nav>
+</div></aside>
+<button id="btn-tema" type="button"></button><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="js/supabase.js?v=4"></script><script src="js/tema.js"></script><script src="js/fanfiction-ficha.js"></script><script src="js/fanfiction-piloto.js?v=4"></script></body></html>

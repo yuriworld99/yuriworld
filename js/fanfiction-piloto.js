@@ -16,15 +16,31 @@
     const aviso = porId("aviso");
     const lista = porId("lista");
     const usuario = sesion.session.user.id;
-    let edicion;
+    const fichas = configurarFichas(porId,nodo,formulario,aviso);
+    let edicion, sucio=false, filas=[], escritores=[];
+    formulario.oninput=()=>{sucio=true;};
+    window.addEventListener("beforeunload",e=>{
+      if (sucio) { e.preventDefault(); e.returnValue=""; }
+    });
+    function salir() {
+      sucio=false;
+      formulario.hidden=true;
+      formulario.reset();
+      fichas.reset();
+      for (const k of ["panel","lista","gestion"]) porId(k).hidden=false;
+      edicion=null;
+    }
     let cerrado = false;
     function cerrarEditor() {
       cerrado = true;
       piloto.hidden = true;
       porId("editor").hidden = true;
       lista.replaceChildren();
-      formulario.reset();
-      edicion = null;
+      salir();
+      porId("vista").close();
+      porId("resumen").replaceChildren();
+      porId("autores").replaceChildren();
+      filas=[]; escritores=[];
       estado.textContent = "Sesión finalizada. Volvé a iniciar sesión y recargá la página.";
     }
     supabaseClient.auth.onAuthStateChange?.((evento, actual) => {
@@ -33,37 +49,49 @@
 
     function nodo(padre, tipo, texto) {
       const el = document.createElement(tipo);
+      if (tipo==="button") { el.className="bib-btn"; el.type="button"; }
       el.textContent = texto;
       padre.appendChild(el);
       return el;
     }
 
-    function editar(nombre, parametros, titulo = "", texto = "") {
+    function editar(nombre, parametros, titulo = "", texto = "", h) {
       if (!formulario.hidden && !confirm("¿Descartar los cambios sin guardar?")) return;
       edicion = parametros;
       formulario.reset();
       porId("operacion").textContent = nombre;
       const historia = ["crear", "editar"].includes(parametros.p_accion);
+      sucio=false;
+      aviso.textContent="";
+      fichas.reset(h);
+      porId("datos").disabled=porId("datos").hidden=porId("prever").hidden=!historia;
+      for (const k of ["panel","lista","gestion"]) porId(k).hidden=true;
+      formulario.elements.texto.required=historia;
       porId("campo").textContent = historia ? "Sinopsis" : "Contenido del capítulo";
       formulario.elements.texto.maxLength = historia ? 3000 : 250000;
       formulario.elements.titulo.value = titulo;
       formulario.elements.texto.value = texto;
       formulario.hidden = false;
       formulario.elements.titulo.focus();
+      window.scrollTo({top:0,behavior:"instant"});
     }
 
     async function ejecutar(params) {
       const acciones = porId("acciones");
       if (cerrado || acciones.disabled) return;
+      if (params && !formulario.hidden) aviso.scrollIntoView({block:"nearest"});
       acciones.disabled = true;
       aviso.textContent = "Procesando…";
       let guardado = false;
       try {
         if (params) {
-          const {error} = await supabaseClient.rpc("fanfic_operar", params);
+          const {error} = await supabaseClient.rpc(["crear","editar","eliminar"].includes(params.p_accion)?"fanfic_ficha":"fanfic_operar", params);
           if (error) throw error;
           guardado = true;
-          formulario.hidden = true;
+          window.scrollTo({top:0,behavior:"instant"});
+          salir();
+          lista.replaceChildren();
+          filas=[];
         }
         await cargar();
         aviso.textContent = guardado ? "Cambios guardados." : "Lista actualizada.";
@@ -72,7 +100,8 @@
           cerrarEditor();
           return;
         }
-        aviso.textContent = (guardado ? "Cambios guardados. Error al actualizar la lista. " : "") + error.message;
+        const mensaje=/fetch|network/i.test(error.message) ? "Revisá tu conexión y volvé a intentar." : error.message;
+        aviso.textContent = (guardado ? "Cambios guardados. Error al actualizar la lista. " : "") + mensaje;
       } finally {
         acciones.disabled = false;
       }
@@ -81,12 +110,16 @@
     function accion(padre, nombre, params, sancionado = false) {
       const btn = nodo(padre, "button", nombre);
       btn.disabled = sancionado;
+      if (params.p_accion==="eliminar") btn.classList.add("peligro");
       btn.onclick = () => {
         if (!formulario.hidden) {
           aviso.textContent = "Guardá o cancelá la edición primero.";
           return;
         }
-        if (confirm("¿" + nombre + "?")) ejecutar(params);
+        const pregunta=params.p_accion==="eliminar"
+          ? "¿Eliminar definitivamente «"+filas.find(h=>h.id===params.p_historia).titulo+"» y todos sus capítulos y portada? Esta acción no se puede deshacer."
+          : "¿" + nombre + "?";
+        if (confirm(pregunta)) ejecutar(params);
       };
     }
 
@@ -95,27 +128,45 @@
       const propia = h.autor_id === usuario;
       const base = {p_historia:h.id, p_version:h.version};
       const editable = propia && ["borrador","publicada"].includes(h.visibilidad);
-      nodo(grupo, "h3", h.titulo + " · " + h.visibilidad);
-      nodo(grupo, "p", (propia ? "Tu historia" : h.autor_id) + (autor.bloqueado ? " · Sanción activa" : ""));
-      nodo(grupo, "p", h.sinopsis);
+      fichas.tarjeta(grupo,h);
+      if (!propia || autor.bloqueado) nodo(grupo,"p",(propia?"Tu historia":h.autor_id)+(autor.bloqueado?" · Sanción activa":""));
       if (propia && h.visibilidad === "borrador") {
         nodo(grupo,"button","Editar historia").onclick = () =>
-          editar("Editar historia", {...base,p_accion:"editar"}, h.titulo, h.sinopsis);
+          editar("Editar historia", {...base,p_accion:"editar"}, h.titulo, h.sinopsis,h);
+        accion(grupo,"Eliminar borrador",{...base,p_accion:"eliminar"});
       }
       let siguiente = true;
       for (const c of h.fanfic_capitulos.sort((a,b) => a.orden-b.orden)) {
         const detalle = nodo(grupo,"details","");
         nodo(detalle,"summary",c.orden + ". " + c.titulo + " · " + c.estado);
-        nodo(detalle,"p",c.contenido).style.whiteSpace = "pre-wrap";
-        if (editable && c.estado === "borrador") {
-          const cap = {...base,p_capitulo:c.id};
-          nodo(detalle,"button","Editar capítulo").onclick = () =>
-            editar("Editar capítulo", {...cap,p_accion:"guardar"}, c.titulo, c.contenido);
-          if (siguiente && h.visibilidad === "publicada") {
-            accion(detalle,"Publicar capítulo",{...cap,p_accion:"publicar_capitulo"},autor.bloqueado);
+        const esSiguiente=siguiente;
+        if (c.estado==="borrador") siguiente=false;
+        const cuerpo=nodo(detalle,"p","");
+        cuerpo.style.whiteSpace="pre-wrap";
+        let cargando=false;
+        detalle.ontoggle=async () => {
+          if (!detalle.open || cargando || cerrado) return;
+          cargando=true;
+          cuerpo.textContent="Cargando capítulo…";
+          const {data,error}=await supabaseClient.from("fanfic_capitulos")
+            .select("contenido,fanfic_historias!inner(version)")
+            .eq("historia_id",h.id).eq("id",c.id).single();
+          if (cerrado || !detalle.isConnected) return;
+          if (["PGRST301","PGRST303","42501"].includes(error?.code)) return cerrarEditor();
+          if (error || data?.fanfic_historias?.version!==h.version) {
+            cuerpo.textContent="No se pudo recuperar esta versión. Actualizá la lista.";
+            cargando=false;
+            return;
           }
-          siguiente = false;
-        }
+          cuerpo.textContent=data.contenido;
+          if (editable && c.estado==="borrador") {
+            const cap={...base,p_capitulo:c.id};
+            nodo(detalle,"button","Editar capítulo").onclick=()=>
+              editar("Editar capítulo",{...cap,p_accion:"guardar"},c.titulo,data.contenido);
+            if (esSiguiente && h.visibilidad==="publicada")
+              accion(detalle,"Publicar capítulo",{...cap,p_accion:"publicar_capitulo"},autor.bloqueado);
+          }
+        };
       }
       if (editable) nodo(grupo,"button","Agregar capítulo").onclick = () =>
         editar("Nuevo capítulo",{...base,p_accion:"agregar"});
@@ -129,34 +180,48 @@
 
     async function cargar() {
       const historias = await supabaseClient.from("fanfic_historias")
-        .select("id,autor_id,titulo,sinopsis,version,visibilidad,fanfic_capitulos(id,titulo,orden,estado,contenido)")
+        .select("id,autor_id,titulo,sinopsis,version,visibilidad,ficha,portada_webp,estado_obra,etiquetas,fandom,created_at,updated_at,fanfic_capitulos(id,titulo,orden,estado)")
         .order("updated_at",{ascending:false});
       if (historias.error) throw historias.error;
       const autores = await supabaseClient.from("fanfic_escritores").select("user_id,bloqueado,habilitado");
       if (autores.error) throw autores.error;
       if (cerrado) return;
       porId("editor").hidden = false;
-      lista.replaceChildren();
-      for (const h of historias.data) mostrar(h, autores.data.find(a => a.user_id === h.autor_id));
-      if (autores.data.length) nodo(lista,"h3","Administrar sanciones");
-      for (const a of autores.data) {
-        const fila = nodo(lista,"p",a.user_id + " ");
+      filas=historias.data;
+      escritores=autores.data;
+      render();
+      porId("autores").replaceChildren();
+      for (const a of escritores) {
+        const fila = nodo(porId("autores"),"p",a.user_id + " ");
         accion(fila,a.bloqueado ? "Revocar sanción" : "Sancionar escritor",
           {p_accion:a.bloqueado ? "revocar" : "sancionar",p_autor:a.user_id});
       }
     }
 
+    function render() {
+      lista.replaceChildren();
+      const elegidas=fichas.filtrar(filas,usuario);
+      for (const h of elegidas) mostrar(h,escritores.find(a=>a.user_id===h.autor_id));
+      if (!elegidas.length) nodo(lista,"p",filas.length?"No hay historias para estos filtros.":"Todavía no hay historias. Creá tu primer borrador.");
+      porId("panel").querySelector("h2").textContent=porId("alcance").value==="mis"?"Mis historias":"Moderación";
+    }
+    porId("filtros").oninput=render;
     porId("nueva").onclick = () => editar("Nueva historia",{p_accion:"crear"});
-    porId("cancelar").onclick = () => { formulario.hidden = true; };
+    porId("cancelar").onclick = () => {
+      if (!sucio || confirm("¿Descartar los cambios sin guardar?")) { salir(); aviso.textContent=""; }
+    };
     porId("actualizar").onclick = () => ejecutar();
     formulario.onsubmit = evento => {
       evento.preventDefault();
-      ejecutar({...edicion,p_titulo:formulario.elements.titulo.value.trim(),
-        p_texto:formulario.elements.texto.value,p_yuri:true});
+      const extras=porId("datos").hidden?{}:fichas.recoger();
+      if (!extras) return;
+      ejecutar({...edicion,...extras,p_titulo:formulario.elements.titulo.value.trim(),
+        p_texto:formulario.elements.texto.value,p_yuri:formulario.elements.yuri.checked});
     };
+    porId("editor").hidden=false;
     await ejecutar();
-    if (porId("editor").hidden) resultado.textContent = "Editor no disponible. " + aviso.textContent;
     const prueba = document.createElement("button");
+    prueba.className="bib-btn";
     prueba.type = "button";
     prueba.textContent = "Ejecutar pruebas de permisos";
     piloto.appendChild(prueba);

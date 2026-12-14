@@ -1,0 +1,67 @@
+.ff { max-width: 1060px; margin: auto; padding-bottom: 60px; overflow-wrap: anywhere; }
+.ff [hidden] { display: none !important; }
+.ff fieldset { border: none; margin: 0; padding: 0; min-width: 0; }
+.ff .fila, .ff article { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ff h1, .ff h2, .ff h3 { margin: 0 auto 0 0; }
+.ff h3 { color: var(--violeta-texto); }
+.ff h2 { margin-block: 12px; }
+.ff p { margin: 8px 0 16px; color: var(--texto-suave); }
+.ff .sello { display: inline-block; font-size: .84rem; font-weight: 700; border-radius: 16px; padding: 5px 10px; background: var(--fondo-suave); color: var(--violeta-texto); }
+.ff button { min-height: 44px; white-space: normal; }
+.ff .activo { background: var(--violeta); }
+.ff .activo:hover, .ff .bib-btn:hover { box-shadow: 0 3px 14px var(--sombra-violeta); }
+.ff summary { cursor: pointer; font-weight: 700; color: var(--violeta-texto); padding: 12px 0; }
+.ff details { width: 100%; }
+.ff label { display: block; margin: 10px 0; font-weight: 600; }
+.ff input:not([type=checkbox]), .ff textarea, .ff select {
+  display: block; width: 100%; padding: 11px; margin-top: 5px; border: 1px solid var(--borde-medio);
+  border-radius: 12px; font: inherit; font-weight: 400; color: var(--texto); background: var(--superficie);
+}
+.ff input[type=checkbox] { width: 19px; height: 19px; accent-color: var(--violeta); vertical-align: middle; }
+.ff textarea { resize: vertical; }
+.ff :focus-visible { outline: 2px solid var(--violeta-texto); outline-offset: 2px; }
+.ff :is(input,textarea,select) { scroll-margin-top: 150px; }
+.ff .campos, #lista, #filtros { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px 16px; }
+#filtros { grid-template-columns: 1fr auto; align-items: center; }
+#filtros details { grid-column: 1/-1; }
+#filtros input { margin: 0; }
+.ff .bloque, .ff article, .ff dialog {
+  background: var(--superficie); color: var(--texto); border: 1px solid var(--borde-medio);
+  border-radius: 20px; padding: 20px; box-shadow: 0 5px 18px var(--sombra-violeta);
+}
+.ff article { align-content: flex-start; min-width: 0; margin-bottom: 14px; gap: 8px; }
+.ff .bloque { margin: 10px 0 20px; }
+.ff .bloque h3 { margin: 20px 0 10px; border-top: 1px solid var(--borde); padding-top: 16px; }
+.ff dialog { width: min(540px,92vw); max-height: 85dvh; }
+.ff dialog::backdrop { background: var(--overlay); }
+.ff .libro { display: grid; grid-template-columns: min(32%,116px) 1fr; width: 100%; gap: 16px; align-items: start; }
+.ff .libro > div { min-width: 0; }
+.ff .libro h3 { margin: 8px 0; font-size: 1.25rem; }
+.ff .cubierta { width: 100%; aspect-ratio: 2/3; border-radius: 12px; display: grid; place-content: center; background: linear-gradient(145deg,var(--rosa),var(--violeta)); color: var(--blanco); font-size: 2rem; }
+#muestra { width: 104px; }
+.ff .portada > div:last-child { flex: 1 1 210px; min-width: 0; }
+.ff .extracto { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ff #lista article details { border-top: 1px solid var(--borde); }
+#aviso { color: var(--violeta-texto); font-weight: 600; }
+#autores p { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+@media(max-width:760px){
+  #lista,.ff .campos { grid-template-columns: minmax(0,1fr); }
+  .ff .bloque,.ff article { padding: 14px; }
+  .ff h1 { font-size: 1.55rem; }
+  .ff .fila { gap: 8px; }
+  .ff .bib-btn { padding-inline: 11px; }
+  #filtros { grid-template-columns: minmax(0,1fr); }
+  #actualizar { grid-row: 3; }
+}
+/* Reservar el espacio del interruptor fijo del sitio. */
+body:has(.ff) .cabecera { padding-right: 70px; }
+.ff input::placeholder { color: var(--texto-suave); opacity: 1; }
+.ff article > p { width: 100%; }
+.ff .libro h3 { overflow-wrap: anywhere; }
+.ff .cubierta { object-fit: cover; }
+.ff .peligro { color: var(--peligro); }
+.ff #aviso:not(:empty) { scroll-margin-block: 160px; }
+@media (max-width:760px) {
+  body:has(.ff) .cabecera { padding-right: 20px; }
+  body:has(.ff) .cabecera > .zona-usuario { width: 100%; }
+}
