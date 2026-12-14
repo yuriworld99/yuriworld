@@ -8,10 +8,22 @@ alter table public.fanfic_historias add publicada_el timestamptz,add revision te
  add programada timestamptz, add destino uuid, add version_programada int, add error_programa text;
 create index fanfic_cola on public.fanfic_historias(programada) where programada is not null;
 alter table public.fanfic_capitulos add publicado_el timestamptz,add moderado boolean not null default false;
--- El revisor necesita ver el envío completo, nunca los demás borradores.
+-- Piloto privado. Mantener la barrera administrativa incluso si cambia
+-- la política de historias. La autoría solo amplía la lectura de borradores.
 alter policy capitulos on public.fanfic_capitulos using (
- exists(select from public.fanfic_historias h where h.id=historia_id and
- (h.autor_id=(select auth.uid()) or h.visibilidad='pendiente' or (estado='publicado' and not moderado))));
+ (select public.es_administrador()) is true
+ and not moderado
+ and exists (
+  select from public.fanfic_historias h
+  where h.id=fanfic_capitulos.historia_id and (
+   (estado='borrador' and (
+     h.visibilidad='pendiente'
+     or (h.autor_id=(select auth.uid()) and h.visibilidad in ('borrador','publicada'))
+   ))
+   or (estado='publicado' and h.visibilidad='publicada')
+  )
+ )
+);
 create table public.fanfic_bitacora(
  id uuid primary key default gen_random_uuid(),fecha timestamptz not null default clock_timestamp(),
  actor uuid,autor uuid,accion text not null,historia uuid,capitulo uuid,motivo text,denuncia uuid);
