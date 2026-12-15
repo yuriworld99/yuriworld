@@ -30,10 +30,11 @@
       for (const k of ["panel","lista","gestion"]) porId(k).hidden=false;
       edicion=null;
     }
-    let cerrado = false;
+    let cerrado = false, catalogo;
     const taller = crearTaller(porId,nodo,usuario,()=>{piloto.hidden=false;porId("editor").hidden=false;return ejecutar();},cerrarEditor);
     function cerrarEditor() {
       cerrado = true;
+      catalogo?.cerrar();
       document.querySelectorAll("dialog.ff4").forEach(d=>d.close());
       taller.cerrar();
       piloto.hidden = true;
@@ -214,7 +215,7 @@
       const autores = await supabaseClient.from("fanfic_escritores").select("user_id,bloqueado,habilitado,restriccion,restringido_el");
       if (autores.error) throw autores.error;
       if (cerrado) return;
-      porId("editor").hidden = false;
+      porId("editor").hidden = !porId("catalogoFF").hidden;
       filas=historias.data;
       escritores=autores.data;
       render();
@@ -243,8 +244,8 @@
       ejecutar({...edicion,...extras,p_titulo:formulario.elements.titulo.value.trim(),
         p_texto:formulario.elements.texto.value,p_yuri:formulario.elements.yuri.checked});
     };
-    porId("editor").hidden=false;
-    await ejecutar();
+    catalogo = iniciarCatalogo(porId,nodo,fichas,()=>ejecutar(),cerrarEditor);
+    await catalogo.ruta();
     const revisar=new URLSearchParams(location.search).get("revisar");
     if(revisar){
       porId("alcance").value="todas";render();
