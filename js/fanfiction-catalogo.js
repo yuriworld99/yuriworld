@@ -1,4 +1,4 @@
-function iniciarCatalogo(id, el, fichas, cargarEditor, cerrarEditor) {
+function iniciarCatalogo(id, el, fichas, cargarEditor, cerrarEditor, lector) {
   const raiz=id("catalogoFF"), nav=id("rutasFF"), modal=id("vista");
   const secciones={nuevas:"Publicadas recientemente",recientes:"Actualizadas recientemente",
     completada:"Historias completadas",en_curso:"Historias en curso"};
@@ -89,15 +89,13 @@ function iniciarCatalogo(id, el, fichas, cargarEditor, cerrarEditor) {
     el(contenido,"p","Cargando ficha…").role="status";
     if(!modal.open) modal.showModal();
     try{
-      const r=await consultar({modo:"ficha",id:clave,pagina});
+      const r=await lector.ficha(clave,pagina);
       if(n!==detalle||cerrado||!modal.open)return;
       const h=r.obras[clave];
       if(!h){contenido.textContent="Esta historia ya no está disponible.";return;}
       fichas.ver(h.titulo,h.sinopsis,datos(h),h.portada_webp,h.autor);
       el(contenido,"h3","Capítulos publicados · "+h.cantidad);
-      const lista=el(contenido,"ol","");
-      lista.start=pagina*30+1;
-      for(const titulo of r.capitulos||[])el(lista,"li",titulo);
+      lector.indice(contenido,clave,r);
       paginas(contenido,pagina,h.cantidad>(pagina+1)*30,x=>abrir(clave,x));
       if(r.afines?.length){
         el(contenido,"h3","Historias relacionadas");
@@ -125,6 +123,7 @@ function iniciarCatalogo(id, el, fichas, cargarEditor, cerrarEditor) {
     const n=++turno;
     detalle++;
     modal.close();
+    if(lector?.ruta(abrir))return;
     raiz.replaceChildren();
     const [rutaActual,query]=location.hash.split("?");
     const catalogo=rutaActual===inicio;
@@ -180,6 +179,7 @@ function iniciarCatalogo(id, el, fichas, cargarEditor, cerrarEditor) {
   window.addEventListener("hashchange",ruta);
   return {ruta,cerrar(){
     cerrado=true;turno++;detalle++;
+    lector?.cerrar();
     window.removeEventListener("hashchange",ruta);
     raiz.replaceChildren();
     nav.hidden=raiz.hidden=true;

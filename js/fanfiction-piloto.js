@@ -244,7 +244,8 @@
       ejecutar({...edicion,...extras,p_titulo:formulario.elements.titulo.value.trim(),
         p_texto:formulario.elements.texto.value,p_yuri:formulario.elements.yuri.checked});
     };
-    catalogo = iniciarCatalogo(porId,nodo,fichas,()=>ejecutar(),cerrarEditor);
+    const lector = iniciarLector(porId,nodo,usuario,taller.leer,cerrarEditor);
+    catalogo = iniciarCatalogo(porId,nodo,fichas,()=>ejecutar(),cerrarEditor,lector);
     await catalogo.ruta();
     const revisar=new URLSearchParams(location.search).get("revisar");
     if(revisar){
