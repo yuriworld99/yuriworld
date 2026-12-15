@@ -128,7 +128,7 @@ function iniciarLector(id, el, usuario, leer, cerrarSesion) {
   function mostrar(h,c,r,abrir,n){
     const cap=r.capitulo, progreso={...obtener(h)};
     const marca={...progreso[c]};
-    let timer,restaurando=true,reiniciado=false;
+    let timer,posicionRestaurada=null,reiniciado=false;
     const barra=bloque(dialogo,"ff6-barra","nav");
     barra.setAttribute("aria-label","Lectura");
     boton(barra,"Catálogo",volver);
@@ -176,19 +176,20 @@ function iniciarLector(id, el, usuario, leer, cerrarSesion) {
     function guardarPosicion(){
       clearTimeout(timer);
       if(reiniciado)return;
-      if(!restaurando)marca.pos=max()?zona.scrollTop/max():0;
+      if(posicionRestaurada!==zona.scrollTop)marca.pos=max()?zona.scrollTop/max():0;
       progreso[c]=marca;
       progreso.ultimo=c;
       guardar(h,progreso);
     }
     function restaurar(pos){
-      restaurando=true;
       zona.scrollTop=max()*Math.min(1,Math.max(0,Number(pos)||0));
+      posicionRestaurada=zona.scrollTop;
       actualizar();
-      requestAnimationFrame(()=>{restaurando=false;});
     }
     zona.onscroll=()=>{
-      if(restaurando)return;
+      // Ignorar solo el desplazamiento que produjo la restauración.
+      if(zona.scrollTop===posicionRestaurada)return;
+      posicionRestaurada=null;
       reiniciado=false;
       if(zona.scrollTop>0&&zona.scrollTop>=max()-2&&!marca.manual)marca.leido=true;
       actualizar();
@@ -317,9 +318,9 @@ function iniciarLector(id, el, usuario, leer, cerrarSesion) {
       dialogo.classList.remove("ff6-solo");
       zona.onscroll=null;
     }};
-    guardarPosicion();
     zona.focus({preventScroll:true});
     restaurar(marca.pos);
+    guardarPosicion();
     for(const img of cuerpo.querySelectorAll("img")){
       if(!img.complete)img.onload=()=>{if(turno===n&&!zona.scrollTop)restaurar(marca.pos);};
     }

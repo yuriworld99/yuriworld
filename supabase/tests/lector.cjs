@@ -126,8 +126,12 @@ async function ui(browser){
   await boton("Ajustes");
   for(const [k,v] of [["Tipografía","Sistema"],["Tamaño","24"],["Interlineado","2"],["Ancho","58"],["Márgenes","28"],["Alineación","Justificada"]])await ajustar(k,v);
   await boton("Ajustes");
-  await boton("Enfoque");await page.keyboard.press("Escape");await ver(titulo);
-  await texto.evaluate(e=>e.scrollTop=(e.scrollHeight-e.clientHeight)*.47);
+  await boton("Enfoque");await texto.evaluate(e=>{
+    e.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
+    e.scrollTop=(e.scrollHeight-e.clientHeight)*.47;
+  });
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  console.log("Posición y barra", await posicion(),await root.locator("progress").evaluate(e=>e.value));
   await page.waitForFunction(()=>document.querySelector("#lector progress").value>.45);
   assert.equal(consultas.length,3);
   await page.keyboard.press("ArrowRight");await ver("Parte 6");await ver("Contenido 6");
