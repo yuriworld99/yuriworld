@@ -42,7 +42,7 @@ function iniciarCatalogo(id, el, fichas, cargarEditor, cerrarEditor) {
     form.className="bloque";
     const fila=el(form,"div","");
     fila.className="ff5-buscar";
-    campo(fila,"q","Buscar historias","search",params.q).placeholder="Título, autora, fandom, personajes, etiquetas…";
+    campo(fila,"q","Buscar historias","search",params.q).placeholder="Título, autora, fandom…";
     campo(fila,"orden","Ordenar por",ordenes,params.orden);
     const enviar=el(fila,"button","Buscar");
     enviar.type="submit";

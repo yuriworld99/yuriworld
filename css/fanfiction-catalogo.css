@@ -21,3 +21,7 @@
   .ff5-lista .libro {grid-template-columns:64px 1fr}
   .ff5-lista .extracto {-webkit-line-clamp:2}
 }
+/* Reservar espacio para el selector fijo de tema al lado del sello privado. */
+@media (max-width: 1180px) {
+  .ff > .fila:first-child { margin-inline-end: 46px; }
+}
