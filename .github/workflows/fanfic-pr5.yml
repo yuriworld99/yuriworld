@@ -1,0 +1,88 @@
+name: Fanfiction PR 5
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  catalogo:
+    if: >-
+      github.repository == 'yuriworld99/yuriworld' &&
+      github.event.number == 5 &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'fanfic/etapa-5'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PGDATABASE: etapa45
+      PGUSER: postgres
+      DATABASE_URL: ''
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Rutas de catálogo
+        shell: bash
+        run: |
+          mkdir -p informes
+          git rev-parse HEAD > informes/commit.txt
+          { time node supabase/tests/catalogo-rutas.cjs; } 2>&1 | tee informes/rutas.log
+      - name: Instalar dependencias y Chromium
+        shell: bash
+        run: |
+          npm install --prefix "$RUNNER_TEMP/deps" --ignore-scripts --no-audit --no-fund pg@8.16.3 playwright@1.56.1
+          export NODE_PATH="$RUNNER_TEMP/deps/node_modules"
+          "$NODE_PATH/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$NODE_PATH" >> "$GITHUB_ENV"
+          echo "CHROMIUM=$(node -p "require('playwright').chromium.executablePath()")" >> "$GITHUB_ENV"
+      - name: Inicializar PostgreSQL local y esquema de etapa 4
+        shell: bash
+        run: |
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          export PGHOST="$(mktemp -d /tmp/ff5.XXXXXXXX)"
+          echo "PGHOST=$PGHOST" >> "$GITHUB_ENV"
+          initdb -D "$RUNNER_TEMP/pg5" -U postgres --auth-local=trust --auth-host=reject --encoding=UTF8 --locale=C.UTF-8
+          pg_ctl -D "$RUNNER_TEMP/pg5" -o "-k $PGHOST -c listen_addresses='' -c unix_socket_permissions=0700" -l "$RUNNER_TEMP/postgres.log" -w start
+          createdb --maintenance-db=postgres etapa45
+          { time psql -X -v ON_ERROR_STOP=1 -f supabase/tests/catalogo-ci.sql; } 2>&1 | tee informes/esquema.log
+      - name: PostgreSQL, permisos, catálogo y Chromium
+        shell: bash
+        run: |
+          { time node supabase/tests/catalogo.cjs; } 2>&1 | tee informes/catalogo.log
+          for ancho in 360 390 430 1280; do
+            for tema in light dark; do
+              test -s "capturas-catalogo/$ancho-$tema.png"
+            done
+          done
+          sha256sum capturas-catalogo/*.png > informes/SHA256SUMS
+          test "$(psql -XAtc "select to_regprocedure('public.fanfic_catalogo(jsonb)') is null and not exists(select from fanfic_historias)")" = t
+      - name: Detener PostgreSQL y registrar resultado
+        if: always()
+        shell: bash
+        run: |
+          if test -f "$RUNNER_TEMP/pg5/postmaster.pid"; then
+            /usr/lib/postgresql/16/bin/pg_ctl -D "$RUNNER_TEMP/pg5" -m fast -w stop
+          fi
+          echo "Pruebas del PR 5 · ${{ job.status }} · ${{ github.event.pull_request.head.sha }}" >> "$GITHUB_STEP_SUMMARY"
+          for file in informes/*.log; do
+            if test -f "$file"; then
+              echo "### $file" >> "$GITHUB_STEP_SUMMARY"
+              grep -E '^(real|Chromium OK|PostgreSQL OK|OK)' "$file" >> "$GITHUB_STEP_SUMMARY" || true
+            fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: catalogo-pr5-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            informes/
+            capturas-catalogo/*.png
+          retention-days: 7
+          if-no-files-found: warn
