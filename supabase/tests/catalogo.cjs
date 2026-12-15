@@ -21,6 +21,9 @@ async function preparar(){
   const m=fs.readFileSync("supabase/migrations/20261214225000_fanfic_catalogo.sql","utf8");
   assert(!/commit/i.test(m.replace(/commit;\s*$/i,"")));
   await sql(m.replace(/^begin;$/m,"").replace(/commit;\s*$/i,""));
+  const lector=fs.readFileSync("supabase/migrations/20261215212000_fanfic_lector.sql","utf8");
+  assert(!/commit/i.test(lector.replace(/commit;\s*$/i,"")));
+  await sql(lector.replace(/^begin;$/m,"").replace(/commit;\s*$/i,""));
   await permisos("anon",1);
   await permisos("authenticated",3);
   await sql(`
@@ -74,13 +77,18 @@ async function navegador(browser,width){
   page.setDefaultTimeout(5000);
   let consultas=0;
   await page.exposeFunction("consultaLocal",p=>{consultas++;return rpc(p);});
+  await page.exposeFunction("indiceLocal",async a=>{
+    consultas++;
+    return (await sql("select fanfic_lector($1,$2,$3,$4) r",
+      [a.p_historia,a.p_capitulo,a.p_pagina,a.p_ultimo])).rows[0].r;
+  });
   await page.route("**/*",route=>{
     const u=new URL(route.request().url()),path=u.pathname.slice(1);
     if(u.hostname!=="localhost")return route.abort();
     if(path==="js/supabase.js")return route.fulfill({contentType:"application/javascript",body:`
       const supabaseClient={
         auth:{getSession:async()=>({data:{session:{user:{id:'${uid(1)}'}}}})},
-        rpc:async(k,args)=>({data:k==="es_administrador"?true:await consultaLocal(args.p)})
+        rpc:async(k,args)=>({data:k==="es_administrador"?true:k==="fanfic_lector"?await indiceLocal(args):await consultaLocal(args.p)})
       };`});
     if(!/^(fanfiction\.html|(?:js|css)\/[\w./-]+)$/.test(path)||!fs.existsSync(path))return route.abort();
     return route.fulfill({path});
