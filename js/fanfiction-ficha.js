@@ -50,7 +50,7 @@ function configurarFichas(id, nodo, form, aviso) {
   function cubierta(padre, imagen) {
     const el=nodo(padre,imagen?"img":"div",imagen?"":"♡");
     el.className="cubierta";
-    if (imagen) { el.alt="Portada"; el.src="data:image/webp;base64,"+imagen; }
+    if (imagen) { el.loading="lazy"; el.alt="Portada"; el.src="data:image/webp;base64,"+imagen; }
   }
   function mostrar(imagen) {
     portada=imagen;
@@ -167,7 +167,7 @@ function configurarFichas(id, nodo, form, aviso) {
       && (!id("publicacion").value || h.visibilidad===id("publicacion").value))
       .sort((a,b)=>orden==="titulo"?a.titulo.localeCompare(b.titulo,"es"):Date.parse(b[orden])-Date.parse(a[orden]));
   }
-  return {reset,recoger,tarjeta,filtrar};
+  return {reset,recoger,tarjeta,filtrar,ver,ficha,obras,secciones};
 }
 
 (function () {

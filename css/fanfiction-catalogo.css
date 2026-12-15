@@ -1,0 +1,27 @@
+#rutasFF { margin-bottom: 18px; }
+#rutasFF a { text-decoration: none; }
+#catalogoFF .ff5-buscar, .ff5-obras { display:grid; gap:16px; grid-template-columns:repeat(3,minmax(0,1fr)); }
+#catalogoFF .ff5-buscar { grid-template-columns:2fr 1fr auto; align-items:end; }
+#catalogoFF label { min-width:0; margin:0; }
+#catalogoFF .campos { margin-bottom:16px; gap:14px; }
+.ff5-obras { margin:14px 0 24px; }
+.ff5-obras article { flex-direction:column; align-items:stretch; flex-wrap:nowrap; margin:0; }
+.ff5-obras small { color:var(--texto-suave); margin-top:auto; }
+.ff5-obras .libro p { margin:4px 0; }
+.ff5-obras .libro { font-size:.9rem; gap:12px; }
+.ff5-lista .ff5-obras { grid-template-columns:1fr; }
+@media(min-width:760px){
+  .ff5-lista .ff5-obras article {display:grid;grid-template-columns:1fr 1fr auto;align-items:center;gap:16px}
+  .ff5-lista .libro {grid-row:span 2}
+  .ff5-lista .extracto {grid-column:2 / -1}
+}
+@media(max-width:940px){.ff5-obras {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){
+  .ff5-obras,#catalogoFF .ff5-buscar {grid-template-columns:1fr}
+  .ff5-lista .libro {grid-template-columns:64px 1fr}
+  .ff5-lista .extracto {-webkit-line-clamp:2}
+}
+/* Reservar espacio para el selector fijo de tema al lado del sello privado. */
+@media (max-width: 1180px) {
+  .ff > .fila:first-child { margin-inline-end: 46px; }
+}
