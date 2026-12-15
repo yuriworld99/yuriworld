@@ -1,0 +1,68 @@
+/* Paletas acotadas al diálogo. Los controles heredan .bib-btn y .ff. */
+body:has(#lector[open]) { overflow:hidden }
+#lector {
+  width:100%; max-width:none; height:100dvh; max-height:none; inset:0;
+  margin:0; padding:0; border:0; border-radius:0; overflow:hidden;
+  color:var(--texto); background:var(--fondo);
+}
+#lector[open] { display:flex; flex-direction:column; align-items:stretch }
+#lector[data-papel="Claro"] {
+  color-scheme:light; --fondo:#fff5fa; --superficie:#fff; --texto:#2b1a3d;
+  --violeta-texto:#6a32cb; --texto-suave:#6d5d7d; --borde-medio:#eadcf8; --fondo-suave:#f3ebff;
+}
+#lector[data-papel="Oscuro"] {
+  color-scheme:dark; --fondo:#150d20; --superficie:#221533; --texto:#f3e9ff;
+  --violeta-texto:#c2a5ff; --texto-suave:#cebfe1; --borde-medio:#4a3963; --fondo-suave:#302049;
+}
+#lector[data-papel="Sepia"] {
+  color-scheme:light; --fondo:#f2e5ce; --superficie:#fff5de; --texto:#443226;
+  --violeta-texto:#84431c; --texto-suave:#73513c; --borde-medio:#dec7a5; --fondo-suave:#f6e5c2;
+}
+#lector > p { margin:15vh auto 1rem; padding:16px }
+#lector > button { align-self:center; margin:5px }
+.ff6-barra {
+  background:var(--superficie); display:flex; justify-content:center;
+  align-items:center; flex-wrap:wrap; gap:8px; padding:8px; z-index:1;
+}
+#lector .bib-btn { display:inline-flex; align-items:center; justify-content:center; min-height:44px; text-decoration:none }
+#lector .bib-btn:is(:hover,[aria-expanded=true]) { background:var(--fondo-suave); border-color:var(--violeta-texto) }
+#lector progress { width:100%; height:4px; border:0; flex:none; accent-color:var(--violeta-texto) }
+#lector progress::-webkit-progress-bar { background:var(--borde-medio) }
+#lector progress::-webkit-progress-value { background:var(--violeta-texto) }
+.ff6-scroll { overflow:auto; overscroll-behavior:contain; flex:1; min-height:0; outline:none!important }
+.ff6-pagina {
+  box-sizing:content-box; margin:auto; max-width:var(--ancho); font-size:var(--letra);
+  padding:clamp(20px,5vw,56px) var(--margen); background:var(--superficie); min-height:100%;
+}
+.ff6-cab { padding-bottom:1.2em; border-bottom:1px solid var(--borde-medio); margin-bottom:1em }
+.ff6-cab strong,.ff6-cab small,.ff6-texto small { color:var(--violeta-texto); font-weight:700 }
+.ff6-cab p,.ff6-cab small { font-size:.9rem }
+.ff6-cab h2 { font-size:1.55em; line-height:1.2; color:var(--texto) }
+.ff6-texto,.ff6-texto .lecturaCap,.ff6-texto .ql-editor {
+  font-family:var(--fuente),serif; font-size:var(--letra); line-height:var(--alto);
+  text-align:var(--alinear); color:var(--texto); max-width:none;
+}
+#lector .ql-editor { text-align:var(--alinear); line-height:var(--alto) }
+#lector .ql-editor p { font:inherit; color:inherit }
+#lector a:not(.bib-btn),.ff6-indice a,.ff6-continuar { color:var(--violeta-texto) }
+.ff6-pie { display:flex; justify-content:center; margin-top:2em }
+.ff6-acciones { border-top:1px solid var(--borde-medio); padding-bottom:max(8px,env(safe-area-inset-bottom)) }
+.ff6-acciones span { font-size:.85rem; font-variant-numeric:tabular-nums }
+.ff6-panel {
+  max-height:44dvh; overflow:auto; background:var(--superficie);
+  padding:12px max(16px,calc(50% - 360px)); border-top:1px solid var(--borde-medio);
+}
+.ff6-ajustes { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:0 12px }
+.ff6-panel small { display:block; margin-top:10px }
+.ff6-indice { padding-inline-start:2em }
+.ff6-indice a,.ff6-continuar { display:inline-block; padding-block:12px }
+.ff6-indice a[aria-current] { font-weight:bold; text-decoration-thickness:3px }
+.ff6-indice small { color:var(--texto-suave) }
+.ff6-solo .ff6-barra > :not([aria-pressed]),.ff6-solo .ff6-acciones { display:none!important }
+.ff6-solo .ff6-barra { padding:0; justify-content:end }
+@media(max-width:600px){
+  #lector .ff6-barra { gap:4px; padding:6px 2px }
+  #lector .ff6-barra .bib-btn { font-size:.8rem; padding:6px 7px; border-width:1px }
+  .ff6-pagina { padding-block:22px }
+  .ff6-cab h2 { font-size:1.35em }
+}
