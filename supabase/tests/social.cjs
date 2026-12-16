@@ -1,0 +1,128 @@
+const {Client}=require('pg'),fs=require('fs'),assert=require('node:assert/strict');
+const {PGHOST,PGDATABASE,DATABASE_URL}=process.env;
+assert(PGHOST?.startsWith('/') && /^etapa4\d+$/.test(PGDATABASE)&&!DATABASE_URL);
+const db=new Client(), q=(s,a)=>db.query(s,a), id=i=>String(i).padStart(32,'0');
+const file=p=>fs.readFileSync('supabase/migrations/'+fs.readdirSync('supabase/migrations').find(f=>f.endsWith('_fanfic_'+p+'.sql')),'utf8').replace(/^begin;$/m,'').replace(/commit;\s*$/i,'');
+async function login(i,client=db){
+ await client.query('reset role');
+ await client.query("select set_config('test.uid',$1,false)",[i?id(i):'']);
+ await client.query('set role '+(i?'authenticated':'anon'));
+}
+const call=async(client,...args)=>(await client.query('select fanfic_social($1,$2,$3,$4,$5,$6,$7,$8) as r',Array.from({length:8},(_,i)=>args[i]??(i===7?0:null)))).rows[0].r;
+const rpc=(...args)=>call(db,...args);
+async function reject(fn,re){
+ await q('savepoint intento');try{await assert.rejects(fn,re)}finally{await q('rollback to intento')}
+}
+async function setup(){
+ await db.connect();
+ assert((await q("select inet_server_addr() is null and current_setting('listen_addresses')='' and pg_get_functiondef('auth.uid()'::regprocedure) like '%test.uid%' ok")).rows[0].ok);
+ await q('begin');
+ for(const p of ['catalogo','lector'])await q(file(p));
+ await q(`
+ create table bloqueos(bloqueador_id uuid,bloqueado_id uuid,primary key(bloqueador_id,bloqueado_id));
+ alter table notificaciones add push_enviada boolean default false;
+ create table push_local(tipo text);
+ create function avisar_push() returns trigger language plpgsql as $$begin insert into public.push_local values(new.tipo);return new;end$$;
+ create trigger notificaciones_push after insert on notificaciones for each row execute function avisar_push();
+ insert into fanfic_escritores(user_id) values ('${id(1)}');
+ insert into fanfic_historias(id,autor_id,titulo,visibilidad,publicada_el,ficha,fandom,sinopsis)
+ values ('${id(11)}','${id(1)}','La última carta','publicada',now(),'{"derivada":true,"edad":"16+"}','Luna','Dos mujeres en el andén.');
+ insert into fanfic_capitulos(id,historia_id,titulo,orden,contenido,estado)
+ select lpad(i::text,32,'0')::uuid,'${id(11)}','Andén '||i,i,'Ana miró a Eva.',case when i=23 then 'borrador' else 'publicado' end from generate_series(21,23)i;
+ `);
+ await q('savepoint anterior');await q(file('social'));
+ await q('savepoint vacio');
+}
+async function test(){
+ await setup();
+ const h=id(11),c=id(21);
+ for(const i of [0,3,2]){
+  await login(i);
+  await reject(()=>q('select * from fanfic_comentarios'),/permission denied/);
+  if(i!==2)await reject(()=>rpc('resumen',h,c),/permission denied|Acceso/);
+ }
+ assert.equal((await rpc('resumen',h,c)).propia,false);
+ await reject(()=>rpc('resumen',h,id(23)),/disponible/);
+ await reject(()=>rpc('resumen',id(55),c),/disponible/);
+ await reject(()=>rpc('pendientes',null,null,null,null,null,null,-1),/inválida/);
+ for(const stmt of [
+  "update fanfic_capitulos set moderado=true",
+  "update fanfic_capitulos set publicado_el=now()+interval '1 day'",
+  "update fanfic_historias set destino='"+c+"'",
+  "update fanfic_historias set visibilidad='retirada'",
+  "update fanfic_historias set visibilidad='borrador'"
+ ]){
+  await q('savepoint oculto;reset role;'+stmt);
+  await login(2);await reject(()=>rpc('comentar',h,c,null,'Prueba'),/disponible/);
+  await q('rollback to oculto');
+ }
+ console.log('7.1 OK');
+ const m=(await rpc('comentar',h,c,null,'Luz')).id;
+ assert.equal((await rpc('comentar',h,c,null,'Luz')).id,m);
+ await reject(()=>rpc('comentar',h,id(22),m,'X'),/Hilo/);
+ await login(1);
+ await reject(()=>rpc('editar',h,c,m,'X',null,1),/desactualizado/);
+ const resp=(await rpc('comentar',h,c,m,'Gracias')).id;
+ await reject(()=>rpc('comentar',h,c,resp,'X'),/Hilo/);
+ await login(2);
+ await rpc('editar',h,c,m,'Nueva',null,1);
+ await reject(()=>rpc('eliminar',h,c,m,null,null,1),/desactualizado/);
+ await rpc('eliminar',h,c,m,null,null,2);
+ assert.equal((await rpc('comentarios',h,c)).items[0].texto,null);
+ assert.equal((await rpc('comentarios',h,c,m)).items[0].texto,'Gracias');
+ console.log('7.2 OK');
+ for(let i=0;i<2;i++)assert.equal((await rpc('votar',h,c,null,null,1)).votos,1);
+ assert.equal((await rpc('votar',h,c,null,null,0)).votos,0);
+ await rpc('reaccionar',h,c,null,'❤️');
+ assert.deepEqual((await rpc('reaccionar',h,c,null,'😂')).emojis,{'😂':1});
+ assert.deepEqual((await rpc('reaccionar',h,c)).emojis,{});
+ await reject(()=>rpc('reaccionar',h,c,null,'x'),/constraint/);
+ await login(1);await reject(()=>rpc('votar',h,c,null,null,1),/inválida/);await login(2);
+ console.log('7.3 OK');
+ await reject(()=>rpc('resenar',h,null,null,'X',6),/constraint/);
+ let res=(await rpc('resenar',h,null,null,'Linda',5)).mia;
+ await reject(()=>rpc('resenar',h,null,null,'X',4),/duplicate/);
+ assert.equal((await rpc('resenar',h,null,res.id,'Bien',4,1)).promedio,4);
+ assert.equal((await rpc('borrar_resena',h,null,res.id,null,null,2)).total,0);
+ await reject(()=>rpc('resenar',h,null,null,'X',4),/Límite/);
+ console.log('7.4 OK');
+ for(const tipo of ['historia','escritor']){
+  for(const n of [1,1,0,1])assert.equal((await rpc(tipo,h,null,null,null,n))[tipo],!!n);
+ }
+ await q("reset role;insert into bloqueos values ('"+id(1)+"','"+id(2)+"')");
+ await login(2);await reject(()=>rpc('historia',h,null,null,null,1),/disponible/);
+ await q('reset role;delete from bloqueos');await login(2);
+ console.log('7.5 OK');
+ await rpc('denunciar',h,c,resp,'spam');
+ await reject(()=>rpc('denunciar',h,c,resp,'spam'),/duplicada/);
+ assert.equal((await q('select * from denuncias')).rowCount,0);
+ let d=(await rpc('pendientes')).items[0];
+ await reject(()=>rpc('moderar',null,null,d.id,null,null,99),/modificado/);
+ await rpc('moderar',null,null,d.id,null,null,d.version);
+ await reject(()=>rpc('descartar',null,null,d.id),/disponible/);
+ assert.equal((await rpc('comentarios',h,c)).items.length,0);
+ console.log('7.6 OK');
+ await q(`reset role;
+ update fanfic_capitulos set estado='publicado',publicado_el=now() where id='${id(23)}';
+ insert into notificaciones(destinatario_id,actor_id,tipo) values ('${id(1)}','${id(2)}','seguidor');
+ `);
+ assert.deepEqual((await q('select tipo from push_local')).rows,[{tipo:'seguidor'}]);
+ assert.equal((await q("select * from notificaciones where tipo='ff_social_historia'")).rowCount,1);
+ assert.equal((await q("select * from notificaciones where actor_id=destinatario_id")).rowCount,0);
+ await login(2);
+ assert.deepEqual((await q('select tipo from notificaciones order by tipo')).rows.map(x=>x.tipo),['ff_social_capitulo','ff_social_respuesta']);
+ await login(3);assert.equal((await q('select * from notificaciones')).rowCount,0);
+ console.log('7.7 OK');
+ await q('reset role');
+ const revert=fs.readFileSync('supabase/tests/social-reversion.sql','utf8').replace(/^begin;$/m,'').replace(/commit;\s*$/i,'');
+ await reject(()=>q(revert),/Hay datos/);
+ await q('rollback to vacio');
+ await q(revert);
+ assert.equal((await q("select to_regprocedure('public.fanfic_social_limite(uuid,text,integer)') t")).rows[0].t,null);
+ assert.equal((await q("select count(*) n from pg_trigger where tgname='notificaciones_push' and tgqual is null")).rows[0].n,'1');
+ console.log('Reversión y rechazo con datos OK');
+ await q('reset role;rollback to anterior');
+ assert.equal((await q("select to_regclass('public.fanfic_comentarios') t")).rows[0].t,null);
+}
+if(require.main===module)test().catch(e=>{console.error(e.message,e.where,e.position,e.stack?.split('\n').slice(-3));process.exitCode=1}).finally(async()=>{await q('rollback');await db.end()});
+module.exports={setup,db,q,login,rpc,id,call};

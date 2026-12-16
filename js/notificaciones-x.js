@@ -110,6 +110,10 @@
 
   function textoDeGrupo(grupo, nombres) {
     const avisos={
+      ff_social_comentario:"Recibiste un comentario.",ff_social_respuesta:"Respondieron a tu comentario.",
+      ff_social_voto:"Tu capítulo recibió un voto.",ff_social_reaccion:"Reaccionaron a tu capítulo.",
+      ff_social_resena:"Tu historia recibió una reseña.",ff_social_historia:"Alguien sigue tu historia.",
+      ff_social_escritor:"Tenés un nuevo seguidor.",ff_social_nueva:"Hay una historia nueva.",ff_social_capitulo:"Hay un capítulo nuevo.",
       ff_aprobar:"Tu primera historia fue aprobada.",ff_rechazar:"Tu historia volvió a borradores. Revisá el motivo.",
       ff_corregir:"Hay correcciones pendientes en tu historia.",ff_programada:"Se publicó tu contenido programado.",
       ff_error:"No se publicó tu contenido. Revisá la programación.",ff_retirar:"Moderación retiró contenido de tu obra.",
@@ -234,7 +238,10 @@
       item.appendChild(imagen);
     }
 
+    const aviso=grupo.filas[0];
     const destino =
+      grupo.tipo.startsWith("ff_social_") ? "fanfiction.html"+(aviso.ff_capitulo?
+        "#leer/"+aviso.ff_historia+"/"+aviso.ff_capitulo:"#catalogo?ficha="+aviso.ff_historia) :
       grupo.tipo.startsWith("ff_") ? "fanfiction.html" : grupo.tipo === "seguidor"
         ? "perfil.html?id=" + encodeURIComponent(grupo.filas[0].actor_id)
         : "publicacion.html?id=" + encodeURIComponent(grupo.publicacion_id);
@@ -316,17 +323,17 @@
   async function cargar() {
     lista.textContent = "Cargando...";
 
-    let consulta = supabaseClient
-      .from("notificaciones")
-      .select("id, tipo, actor_id, publicacion_id, respuesta_id, leida, created_at")
-      .eq("destinatario_id", sesion.user.id)
-      .order("created_at", { ascending: false })
-      .limit(100);
-
-    const filtro = FILTROS[filtroActual];
-    if (filtro) consulta = consulta.in("tipo", filtro);
-
-    const { data: filas, error } = await consulta;
+    const campos = "id, tipo, actor_id, publicacion_id, respuesta_id, leida, created_at";
+    function consultar(columnas) {
+      let consulta = supabaseClient.from("notificaciones").select(columnas)
+        .eq("destinatario_id", sesion.user.id)
+        .order("created_at", { ascending: false }).limit(100);
+      const filtro = FILTROS[filtroActual];
+      return filtro ? consulta.in("tipo", filtro) : consulta;
+    }
+    let {data: filas, error} = await consultar(campos + ", ff_historia, ff_capitulo");
+    // Compatibilidad durante una reversión del esquema.
+    if (error?.code === "42703") ({data: filas, error} = await consultar(campos));
 
     if (error) {
       lista.textContent = "No se pudieron cargar las notificaciones.";

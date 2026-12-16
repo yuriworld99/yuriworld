@@ -1,0 +1,89 @@
+// Copia efímera del fixture local de etapa 4, para poder compartir commits entre conexiones.
+const {Client}=require('pg'),assert=require('node:assert/strict');
+const source=process.env.PGDATABASE;
+assert(/^etapa4\d+$/.test(source)&&process.env.PGHOST?.startsWith('/')&&!process.env.DATABASE_URL);
+const database='etapa47'+process.pid;
+const root=new Client({database:'postgres'});
+process.env.PGDATABASE=database;
+const {setup,q,db,login,rpc,id,call}=require('./social.cjs');
+const b=new Client();let created=false;
+async function test(){
+ await root.connect();
+ assert((await root.query("select inet_server_addr() is null and current_setting('listen_addresses')='' ok")).rows[0].ok);
+ await root.query('create database '+database+' template '+source);created=true;
+ await setup();
+ const h=id(11),c=id(21);
+ await q("update fanfic_escritores set habilitado=true;commit;set statement_timeout='4s'");
+ await b.connect();await b.query("set statement_timeout='4s'");
+ await login(2);await login(2,b);
+ async function race(args,errors){
+  await q('begin');
+  await rpc(...args);
+  const result=call(b,...args).then(()=>null,e=>e);
+  let seen=false;
+  try{
+   const end=Date.now()+1500;
+   while(Date.now()<end){
+    if((await root.query('select $1=any(pg_blocking_pids($2)) ok',[db.processID,b.processID])).rows[0].ok){seen=true;break}
+    await new Promise(resolve=>setTimeout(resolve,10));
+   }
+  }finally{await q('commit')}
+  const error=await result;
+  assert(seen);
+  if(errors)assert.match(error?.message||'',errors);else assert.equal(error,null);
+  console.log('Dos conexiones OK',args[0]);
+ }
+ await race(['votar',h,c,null,null,1]);
+ await race(['reaccionar',h,c,null,'🥹']);
+ await race(['historia',h,null,null,null,1]);
+ await race(['escritor',h,null,null,null,1]);
+ await race(['resenar',h,null,null,'Maravillosa',5],/duplicate/);
+ const comment=(await rpc('comentar',h,c,null,'Primero')).id;
+ await race(['editar',h,c,comment,'Segundo',null,1],/desactualizado/);
+ const summary=await rpc('resumen',h,c);
+ assert.equal(summary.votos,1);assert.deepEqual(summary.emojis,{'🥹':1});
+ await login(1);
+ const review=(await rpc('resenas',h)).items[0];
+ await rpc('denunciar',h,null,review.id,'acoso');
+ await login(1,b);
+ await race(['moderar',null,null,(await rpc('pendientes')).items[0].id,null,null,review.version],/disponible/);
+ assert.equal((await rpc('resenas',h)).total,0);
+ await q(`reset role;
+ update fanfic_historias set programada=now()-interval '1 minute',destino='${id(23)}',version_programada=version;
+ select fanfic_despachar();
+ insert into fanfic_historias(id,autor_id,titulo,ficha,sinopsis,fandom)
+ select '${id(12)}',autor_id,titulo,ficha,sinopsis,fandom from fanfic_historias;
+ insert into fanfic_capitulos(historia_id,orden,titulo,contenido) values ('${id(12)}',1,'Tren','Viaje');
+ select fanfic_salida_programada(id,null,version,true) from fanfic_historias where id='${id(12)}';
+ `);
+ const types=(await q("select tipo from notificaciones where left(tipo,10)='ff_social_'")).rows.map(x=>x.tipo);
+ for(const evt of ['capitulo','nueva','historia','escritor','comentario','reaccion','voto','resena'])
+  assert.equal(types.filter(t=>t==='ff_social_'+evt).length,1,evt);
+ assert.equal((await q("select * from push_local where tipo like 'ff%' and tipo<>'ff_programada'")).rowCount,0);
+ console.log('Publicaciones, deduplicación y moderación OK');
+ await q(`insert into fanfic_comentarios(capitulo_id,usuario_id,texto)
+ select '${c}','${id(1)}',repeat('Mariposas ',25) from generate_series(1,10000);
+ insert into profiles(id) select lpad(i::text,32,'0')::uuid from generate_series(100,50099)i;
+ insert into fanfic_votos(capitulo_id,usuario_id) select '${c}',id from profiles where username is null;
+ insert into fanfic_reacciones(capitulo_id,usuario_id,reaccion) select '${c}',id,'❤️' from profiles where username is null limit 30000;
+ insert into fanfic_resenas(historia_id,usuario_id,texto,estrellas) select '${h}',id,repeat('Historia ',40),4 from profiles where username is null limit 2000;
+ insert into fanfic_seguimientos_historias(historia_id,usuario_id) select '${h}',id from profiles where username is null limit 10000;
+ analyze`);
+ console.log('Bytes con índices', (await q("select sum(pg_total_relation_size(oid)) n from pg_class where relnamespace='public'::regnamespace and relkind='r' and relname ~ '^fanfic_(comentarios|votos|reacciones|resenas|seguimientos|limites)'")).rows[0].n);
+ await login(2);
+ for(const [action,chapter] of [['resumen',c],['comentarios',c],['resenas',null]]){
+  const times=[];
+  for(let i=0;i<10;i++){
+   const start=performance.now(),data=await rpc(action,h,chapter);
+   times.push(performance.now()-start);
+   if(action==='resumen')assert(data.votos>=50000);
+   else assert.equal(data.items.length,21);
+  }
+  console.log(action,'mediana local ms',times.sort((x,y)=>x-y)[5].toFixed(2));
+ }
+}
+test().catch(e=>{console.error(e.message,e.where,e.stack);process.exitCode=1}).finally(async()=>{
+ await Promise.all([db.end(),b.end()]);
+ if(created)await root.query('drop database '+database);
+ await root.end();
+});

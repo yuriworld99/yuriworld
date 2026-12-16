@@ -155,6 +155,7 @@ function iniciarLector(id, el, usuario, leer, cerrarSesion) {
     const palabras=cuerpo.textContent.match(/\S+/g)?.length||0;
     el(cab,"small",Math.max(1,Math.ceil(palabras/220))+" min de lectura");
     const pie=bloque(pagina,"ff6-pie");
+    boton(pie,"Comentarios y votos",()=>barra.querySelector("[data-social]").click());
     const marcar=boton(pie,"",()=>{
       marca.leido=!marca.leido;
       marca.manual=!marca.leido;
@@ -257,7 +258,7 @@ function iniciarLector(id, el, usuario, leer, cerrarSesion) {
       for(const b of barra.querySelectorAll("[aria-expanded]"))b.setAttribute("aria-expanded","false");
       zona.focus({preventScroll:true});
     }
-    for(const [nombre,fn] of [["Índice",mostrarIndice],["Ajustes",preferencias]]){
+    for(const [nombre,fn] of [["Índice",mostrarIndice],["Ajustes",preferencias],["Comunidad",()=>fanficSocial(panel,h,c)]]){
       const b=boton(barra,nombre,()=>{
         const abrirPanel=b.getAttribute("aria-expanded")==="false";
         ocultar();
@@ -269,6 +270,7 @@ function iniciarLector(id, el, usuario, leer, cerrarSesion) {
         }
       });
       b.setAttribute("aria-expanded","false");
+      if(nombre==="Comunidad")b.dataset.social="";
     }
     const foco=boton(barra,"Enfoque",()=>{
       ocultar();
@@ -280,7 +282,7 @@ function iniciarLector(id, el, usuario, leer, cerrarSesion) {
     });
     foco.setAttribute("aria-pressed","false");
     dialogo.onkeydown=e=>{
-      if(e.altKey||e.metaKey||e.ctrlKey||e.target.closest("select,input"))return;
+      if(e.altKey||e.metaKey||e.ctrlKey||e.target.closest("select,input,textarea"))return;
       if(e.key==="Escape"&&(!panel.hidden||dialogo.classList.contains("ff6-solo"))){
         e.preventDefault();
         if(!panel.hidden)ocultar();else foco.click();

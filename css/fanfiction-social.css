@@ -1,0 +1,27 @@
+/* El panel flota sobre el texto sin cambiar su altura de desplazamiento. */
+#lector .ff6-panel:has(.ff7) {
+  position:absolute; inset:auto 0 0; z-index:2; max-height:68dvh;
+  border-radius:20px 20px 0 0; box-shadow:0 -8px 36px #150d2026;
+  overscroll-behavior:contain; padding-bottom:max(18px,env(safe-area-inset-bottom));
+}
+#vista details:has(.ff7), #vista details.ff7-ficha { margin-block:16px }
+#vista .ff7-ficha summary { cursor:pointer; color:var(--violeta-texto); font-weight:700; padding:10px 0 }
+.ff4-filtros[hidden] { display:none }
+.ff7 { color:var(--texto); font-size:1rem; line-height:1.5; min-width:0; overflow-wrap:anywhere }
+.ff7 h3 { color:var(--violeta-texto); margin:6px 0 12px }
+.ff7-fila { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:8px 0 }
+.ff7 :is(textarea,select) {
+  display:block; width:100%; box-sizing:border-box; border:1px solid var(--borde-medio);
+  border-radius:12px; padding:12px; font:inherit; font-size:16px; resize:vertical;
+  color:var(--texto); background:var(--fondo); margin:10px 0;
+}
+.ff7 .bib-btn { min-height:42px; margin:0; padding:7px 11px; font-size:.91rem }
+.ff7 .bib-btn[aria-pressed=true],.ff7-editor .bib-btn:first-child {
+  background:var(--violeta-texto); color:var(--superficie); border-color:var(--violeta-texto)
+}
+.ff7-item { padding:14px 0; border-top:1px solid var(--borde-medio) }
+.ff7-item p { white-space:pre-wrap; margin:5px 0; color:var(--texto) }
+.ff7-hilo { padding-left:14px; border-left:2px solid var(--borde-medio) }
+.ff7 [role=status]:not(:empty) { padding:10px; background:var(--fondo-suave) }
+.ff7[aria-busy=true] button { opacity:.7 }
+#admin-ff .ff7 .bib-btn { cursor:pointer; border:1px solid var(--borde-medio); border-radius:20px; color:var(--violeta-texto); background:var(--superficie); margin:3px }
