@@ -12,6 +12,18 @@ async function test(){
  assert((await root.query("select inet_server_addr() is null and current_setting('listen_addresses')='' ok")).rows[0].ok);
  await root.query('create database '+database+' template '+source);created=true;
  await setup();
+ // En esta copia, probar también los archivos completos, sin retirar BEGIN/COMMIT.
+ await q('rollback to anterior;commit');
+ const fs=require('node:fs');
+ const up=fs.readFileSync('supabase/migrations/20261216010000_fanfic_social.sql','utf8');
+ const down=fs.readFileSync('supabase/tests/social-reversion.sql','utf8');
+ const original=async()=> (await q("select pg_get_triggerdef(oid) t,to_regclass('public.fanfic_entregas') e from pg_trigger where tgname='notificaciones_push'")).rows;
+ const base=await original();
+ await assert.rejects(q(up.replace(/commit;\s*$/i,'select 1/0;commit;')),e=>e.code==='22012');
+ await q('rollback');assert.deepEqual(await original(),base);
+ await q(up);await q(down);assert.deepEqual(await original(),base);
+ await q(up);await q('begin');
+ console.log('Archivo completo, aborto al final y recuperación OK');
  const h=id(11),c=id(21);
  await q("update fanfic_escritores set habilitado=true;commit;set statement_timeout='4s'");
  await b.connect();await b.query("set statement_timeout='4s'");
@@ -61,6 +73,13 @@ async function test(){
   assert.equal(types.filter(t=>t==='ff_social_'+evt).length,1,evt);
  assert.equal((await q("select * from push_local where tipo like 'ff%' and tipo<>'ff_programada'")).rowCount,0);
  console.log('Publicaciones, deduplicación y moderación OK');
+ await login(1);
+ await q("delete from notificaciones where tipo='ff_social_voto'");
+ await login(2);await login(2,b);
+ await rpc('votar',h,c,null,null,0);
+ await race(['votar',h,c,null,null,1]);
+ await q('reset role');
+ assert.equal((await q("select from notificaciones where tipo='ff_social_voto'")).rowCount,0);
  await q(`insert into fanfic_comentarios(capitulo_id,usuario_id,texto)
  select '${c}','${id(1)}',repeat('Mariposas ',25) from generate_series(1,10000);
  insert into profiles(id) select lpad(i::text,32,'0')::uuid from generate_series(100,50099)i;
@@ -69,7 +88,23 @@ async function test(){
  insert into fanfic_resenas(historia_id,usuario_id,texto,estrellas) select '${h}',id,repeat('Historia ',40),4 from profiles where username is null limit 2000;
  insert into fanfic_seguimientos_historias(historia_id,usuario_id) select '${h}',id from profiles where username is null limit 10000;
  analyze`);
- console.log('Bytes con índices', (await q("select sum(pg_total_relation_size(oid)) n from pg_class where relnamespace='public'::regnamespace and relkind='r' and relname ~ '^fanfic_(comentarios|votos|reacciones|resenas|seguimientos|limites)'")).rows[0].n);
+ // Distribución sintética: 5000 administradores, otros 5000 seguidores sin autorización.
+ await q(`insert into administradores(user_id) select usuario_id from fanfic_seguimientos_historias where usuario_id<>'${id(2)}' limit 5000;
+ insert into fanfic_capitulos(id,historia_id,titulo,orden,contenido) values ('${id(24)}','${h}','Final',24,'GL')`);
+ const t0=performance.now();
+ await q(`update fanfic_capitulos set estado='publicado' where id='${id(24)}'`);
+ console.log('Distribución local ms',(performance.now()-t0).toFixed(2));
+ const recipients=await q(`select count(*)::int n,count(distinct destinatario_id)::int distintos,
+ bool_and(push_enviada and a.user_id is not null) privados from notificaciones left join administradores a on a.user_id=destinatario_id where ff_capitulo='${id(24)}'`);
+ assert.deepEqual(recipients.rows[0],{n:5001,distintos:5001,privados:true});
+ assert.equal((await q("select from push_local where left(tipo,10)='ff_social_'")).rowCount,0);
+ await login(2);
+ await q("delete from notificaciones where tipo='ff_social_capitulo'");
+ await q(`reset role;update fanfic_capitulos set estado='borrador' where id='${id(24)}';
+ update fanfic_capitulos set estado='publicado' where id='${id(24)}'`);
+ assert.equal((await q(`select from notificaciones where ff_capitulo='${id(24)}'`)).rowCount,5000);
+ console.log('Distribución, privacidad y republicación OK');
+ console.log('Bytes con índices', (await q("select sum(pg_total_relation_size(oid)) n from pg_class where relnamespace='public'::regnamespace and relkind='r' and relname ~ '^fanfic_(comentarios|votos|reacciones|resenas|seguimientos|limites|entregas)'")).rows[0].n);
  await login(2);
  for(const [action,chapter] of [['resumen',c],['comentarios',c],['resenas',null]]){
   const times=[];

@@ -6,8 +6,6 @@ async function run(){
  await setup();
  await q(`
  alter table profiles add avatar_url text,add publicacion_fijada uuid,add descripcion text;grant select on bloqueos to authenticated;
- grant update on notificaciones to authenticated;
- create policy actualizar on notificaciones for update using(destinatario_id=auth.uid());
  insert into notificaciones(destinatario_id,actor_id,tipo) values ('${id(1)}','${id(2)}','seguidor');
  insert into denuncias(denunciante_id,tipo,objeto_id,motivo) values ('${id(2)}','perfil','${id(1)}','spam');
  `);

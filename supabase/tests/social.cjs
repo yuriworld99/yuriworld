@@ -30,8 +30,35 @@ async function setup(){
  insert into fanfic_capitulos(id,historia_id,titulo,orden,contenido,estado)
  select lpad(i::text,32,'0')::uuid,'${id(11)}','Andén '||i,i,'Ana miró a Eva.',case when i=23 then 'borrador' else 'publicado' end from generate_series(21,23)i;
  `);
+ await q(fs.readFileSync('supabase/tests/social-fixture.sql','utf8'));
+ if(require.main===module){await q('savepoint simular');await dbInstall();await q('rollback to simular');}
  await q('savepoint anterior');await q(file('social'));
  await q('savepoint vacio');
+}
+async function dbInstall(){
+ const schema=async()=> (await q(`
+ select
+ (select jsonb_agg(pg_get_triggerdef(oid) order by tgname) from pg_trigger where not tgisinternal and tgrelid in ('notificaciones'::regclass,'denuncias'::regclass,'fanfic_historias'::regclass,'fanfic_capitulos'::regclass)) triggers,
+ (select jsonb_agg(conname||pg_get_constraintdef(oid) order by conname,conrelid) from pg_constraint where conrelid in ('notificaciones'::regclass,'denuncias'::regclass)) checks,
+ (select jsonb_agg(p order by policyname) from pg_policies p where schemaname='public') policies,
+ (select jsonb_agg(indexdef order by indexname) from pg_indexes where schemaname='public') indexes,
+ (select jsonb_agg(pg_get_functiondef(oid) order by oid) from pg_proc where pronamespace='public'::regnamespace and prokind='f') functions,
+ (select jsonb_agg(table_name||column_name||udt_name order by table_name,ordinal_position) from information_schema.columns where table_schema='public') columns`)).rows[0];
+ const data=async()=> (await q(`select
+ (select md5(string_agg((to_jsonb(x)-'ff_historia'-'ff_capitulo'-'ff_objeto')::text,'' order by id)) from notificaciones x) a,
+ (select md5(string_agg(to_jsonb(x)::text,'' order by id)) from denuncias x) b`)).rows[0];
+ await q(`insert into notificaciones(destinatario_id,actor_id,tipo) select '${id(1)}','${id(2)}','comentario' from generate_series(1,6401);
+ insert into denuncias(denunciante_id,tipo,objeto_id,motivo) select '${id(1)}','perfil',gen_random_uuid(),'spam' from generate_series(1,11);`);
+ const old=await schema(),rows=await data();
+ const up=file('social');
+ await reject(()=>q(up+';select 1/0'),/division by zero/);
+ assert.deepEqual(await schema(),old);assert.deepEqual(await data(),rows);
+ const start=performance.now();await q(up);
+ console.log('DDL local ms',(performance.now()-start).toFixed(2));
+ assert.deepEqual(await data(),rows);
+ await q(fs.readFileSync('supabase/tests/social-reversion.sql','utf8').replace(/^begin;$/m,'').replace(/commit;\s*$/i,''));
+ assert.deepEqual(await schema(),old);assert.deepEqual(await data(),rows);
+ console.log('Fallo final, definiciones y datos 6401/11 OK');
 }
 async function test(){
  await setup();
@@ -82,9 +109,12 @@ async function test(){
  await reject(()=>rpc('resenar',h,null,null,'X',6),/constraint/);
  let res=(await rpc('resenar',h,null,null,'Linda',5)).mia;
  await reject(()=>rpc('resenar',h,null,null,'X',4),/duplicate/);
+ await q('savepoint editar_resena');
  assert.equal((await rpc('resenar',h,null,res.id,'Bien',4,1)).promedio,4);
  assert.equal((await rpc('borrar_resena',h,null,res.id,null,null,2)).total,0);
  await reject(()=>rpc('resenar',h,null,null,'X',4),/Límite/);
+ await q('rollback to editar_resena');
+ await rpc('borrar_resena',h,null,res.id,null,null,1);
  console.log('7.4 OK');
  for(const tipo of ['historia','escritor']){
   for(const n of [1,1,0,1])assert.equal((await rpc(tipo,h,null,null,null,n))[tipo],!!n);
@@ -113,6 +143,37 @@ async function test(){
  assert.deepEqual((await q('select tipo from notificaciones order by tipo')).rows.map(x=>x.tipo),['ff_social_capitulo','ff_social_respuesta']);
  await login(3);assert.equal((await q('select * from notificaciones')).rowCount,0);
  console.log('7.7 OK');
+ await login(1);
+ for(const col of ['push_enviada=false','push_enviada=null',"tipo='seguidor'","ff_objeto=gen_random_uuid()"]){
+  await reject(()=>q("update notificaciones set "+col+" where tipo='ff_social_voto'"),/ff7_formato|protegido|not-null/);
+ }
+ assert.equal((await q("update notificaciones set leida=true where tipo='ff_social_voto'")).rowCount,1);
+ assert.equal((await q("update notificaciones set push_enviada=true where tipo='seguidor'")).rowCount,1);
+ assert.equal((await q("delete from notificaciones where tipo in ('ff_social_voto','ff_social_historia','ff_social_escritor','ff_social_reaccion','ff_social_resena')")).rowCount,5);
+ await login(2);
+ await reject(()=>q("delete from fanfic_entregas"),/permission denied/);
+ assert.equal((await rpc('votar',h,c,null,null,1)).votos,1);
+ await rpc('reaccionar',h,c,null,'🥹');
+ for(const k of ['historia','escritor']){
+  await rpc(k,h,null,null,null,0);
+  await rpc(k,h,null,null,null,1);
+ }
+
+ await login(2);await rpc('resenar',h,null,null,'Otra',4);
+ await q('reset role');
+ assert.equal((await q("select from notificaciones where tipo in ('ff_social_voto','ff_social_historia','ff_social_escritor','ff_social_reaccion','ff_social_resena')")).rowCount,0);
+ assert.equal((await q("select from notificaciones where left(tipo,10)='ff_social_' and not push_enviada")).rowCount,0);
+ assert.equal((await q("select from push_local where left(tipo,10)='ff_social_'")).rowCount,0);
+ assert.equal((await q("select from pg_proc where pronamespace='public'::regnamespace and proname like 'fanfic_social%' and (has_function_privilege('anon',oid,'execute') or (proname<>'fanfic_social' and has_function_privilege('authenticated',oid,'execute')) or not coalesce(proconfig @> array['search_path=\"\"'],false))")).rowCount,0);
+ assert.equal((await q(`select from pg_class where relnamespace='public'::regnamespace and relkind='r'
+  and relname ~ '^fanfic_(entregas|comentarios|resenas|votos|reacciones|seguimientos|limites)'
+  and (not relrowsecurity or has_table_privilege('authenticated',oid,'select,insert,update,delete')
+   or has_table_privilege('anon',oid,'select,insert,update,delete'))`)).rowCount,0);
+ await q("delete from administradores where user_id='"+id(2)+"'");
+ await login(2);
+ assert.equal((await q('select * from notificaciones')).rowCount,0);
+ await reject(()=>rpc('pendientes'),/Acceso/);
+ console.log('C.2 OK: solo lectura del aviso, push protegido, cinco reintentos, permisos y revocación');
  await q('reset role');
  const revert=fs.readFileSync('supabase/tests/social-reversion.sql','utf8').replace(/^begin;$/m,'').replace(/commit;\s*$/i,'');
  await reject(()=>q(revert),/Hay datos/);

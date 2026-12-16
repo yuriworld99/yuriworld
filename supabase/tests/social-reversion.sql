@@ -6,13 +6,13 @@ do $$begin
 end$$;
 lock table public.fanfic_historias,public.fanfic_capitulos,
  public.fanfic_comentarios,public.fanfic_votos,public.fanfic_reacciones,public.fanfic_resenas,
- public.fanfic_seguimientos_escritores,public.fanfic_seguimientos_historias,public.fanfic_limites,
+ public.fanfic_seguimientos_escritores,public.fanfic_seguimientos_historias,public.fanfic_limites,public.fanfic_entregas,
  public.denuncias,public.notificaciones in access exclusive mode nowait;
 do $$begin
  if exists(select from public.fanfic_comentarios) or exists(select from public.fanfic_votos)
  or exists(select from public.fanfic_reacciones) or exists(select from public.fanfic_resenas)
  or exists(select from public.fanfic_seguimientos_escritores) or exists(select from public.fanfic_seguimientos_historias)
- or exists(select from public.fanfic_limites) or exists(select from public.notificaciones where ff_historia is not null)
+ or exists(select from public.fanfic_entregas) or exists(select from public.fanfic_limites) or exists(select from public.notificaciones where ff_historia is not null)
  or exists(select from public.denuncias where tipo in ('fanfic_comentario','fanfic_resena'))
  then raise exception 'Hay datos sociales. Conservar y revisar';end if;
 end$$;
@@ -23,7 +23,7 @@ drop function public.fanfic_social_publicado;
 drop function public.fanfic_social_bloqueo;
 drop function public.fanfic_social_limite;
 drop table public.fanfic_comentarios,public.fanfic_votos,public.fanfic_reacciones,public.fanfic_resenas,
- public.fanfic_seguimientos_escritores,public.fanfic_seguimientos_historias,public.fanfic_limites;
+ public.fanfic_seguimientos_escritores,public.fanfic_seguimientos_historias,public.fanfic_limites,public.fanfic_entregas;
 drop policy ff7_denuncias on public.denuncias;
 drop index public.ff7_cola;
 alter table public.denuncias drop constraint denuncias_tipo_check,

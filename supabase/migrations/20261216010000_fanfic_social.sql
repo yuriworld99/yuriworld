@@ -1,5 +1,18 @@
 -- Piloto administrativo. Sin cambios en datos ni tareas programadas.
 begin;
+set local lock_timeout='3s';
+set local statement_timeout='30s';
+-- Solo identificadores. Un borrado en la bandeja no reinicia la entrega.
+create table public.fanfic_entregas(
+ destinatario uuid not null references public.profiles on delete cascade,
+ actor uuid not null references public.profiles on delete cascade,
+ evento text not null, objeto uuid not null,
+ check(actor<>destinatario), primary key(destinatario,actor,evento,objeto)
+);
+create index ff7_entregas_actor on public.fanfic_entregas(actor);
+alter table public.fanfic_entregas enable row level security;
+revoke all on public.fanfic_entregas from public,anon,authenticated;
+
 create table public.fanfic_comentarios(
  id uuid primary key default gen_random_uuid(),
  capitulo_id uuid not null references public.fanfic_capitulos on delete cascade,
@@ -116,7 +129,7 @@ alter table public.notificaciones add column ff_historia uuid,add column ff_capi
  'ff_social_comentario','ff_social_respuesta','ff_social_voto','ff_social_reaccion','ff_social_resena',
  'ff_social_historia','ff_social_escritor','ff_social_nueva','ff_social_capitulo')),
  add constraint ff7_formato check(case when left(tipo,10)='ff_social_' then
-  ff_historia is not null and ff_objeto is not null and actor_id<>destinatario_id
+  push_enviada is true and ff_historia is not null and ff_objeto is not null and actor_id<>destinatario_id
   else ff_historia is null and ff_capitulo is null and ff_objeto is null end);
 create unique index ff7_avisos on public.notificaciones(destinatario_id,actor_id,tipo,ff_objeto)
  where left(tipo,10)='ff_social_';
@@ -139,14 +152,19 @@ begin
  end if;
  if h.visibilidad<>'publicada' or h.publicada_el>now() or h.ficha->'derivada' is distinct from 'true'::jsonb
  or not exists(select from public.administradores where user_id=h.autor_id) then return new;end if;
- insert into public.notificaciones(destinatario_id,actor_id,tipo,ff_historia,ff_capitulo,ff_objeto,push_enviada)
+ with nuevas as (
+ insert into public.fanfic_entregas(destinatario,actor,evento,objeto)
  select f.usuario_id,h.autor_id,case when cap is null then 'ff_social_nueva' else 'ff_social_capitulo' end,
- h.id,cap,coalesce(cap,h.id),true from (
+ coalesce(cap,h.id) from (
    select usuario_id from public.fanfic_seguimientos_escritores where cap is null and escritor_id=h.autor_id
    union all select usuario_id from public.fanfic_seguimientos_historias where cap is not null and historia_id=h.id
  ) f join public.administradores a on a.user_id=f.usuario_id
  where f.usuario_id<>h.autor_id and not public.fanfic_social_bloqueo(h.autor_id,f.usuario_id)
- on conflict do nothing;
+ order by f.usuario_id
+ on conflict do nothing returning *
+ )
+ insert into public.notificaciones(destinatario_id,actor_id,tipo,ff_historia,ff_capitulo,ff_objeto,push_enviada)
+ select destinatario,actor,evento,h.id,cap,objeto,true from nuevas;
  return new;
 end $$;
 revoke all on function public.fanfic_social_publicado() from public,anon,authenticated;
@@ -342,9 +360,14 @@ begin
  end if;
  if evento is not null and receptor<>u and exists(select from public.administradores where user_id=receptor)
   and not public.fanfic_social_bloqueo(u,receptor) then
+  -- Comentarios y respuestas ya tienen identidad irreversible y solo notifican al crear.
+  if evento not in ('comentario','respuesta') then
+   insert into public.fanfic_entregas values(receptor,u,'ff_social_'||evento,clave)
+    on conflict do nothing;
+   if not found then return r;end if;
+  end if;
   insert into public.notificaciones(destinatario_id,actor_id,tipo,ff_historia,ff_capitulo,ff_objeto,push_enviada)
-   values(receptor,u,'ff_social_'||evento,h,case when evento not in ('historia','escritor') then c end,clave,true)
-   on conflict do nothing;
+   values(receptor,u,'ff_social_'||evento,h,case when evento not in ('historia','escritor') then c end,clave,true);
  end if;
  return r;
 end $$;
