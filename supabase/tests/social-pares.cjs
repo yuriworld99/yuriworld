@@ -12,17 +12,17 @@ async function test(){
  assert((await root.query("select inet_server_addr() is null and current_setting('listen_addresses')='' ok")).rows[0].ok);
  await root.query('create database '+database+' template '+source);created=true;
  await setup();
- // En esta copia, probar también los archivos completos, sin retirar BEGIN/COMMIT.
+ // En esta copia, simular la transacción del cliente. El historial se prueba aparte con la CLI.
  await q('rollback to anterior;commit');
  const fs=require('node:fs');
  const up=fs.readFileSync('supabase/migrations/20261216010000_fanfic_social.sql','utf8');
  const down=fs.readFileSync('supabase/tests/social-reversion.sql','utf8');
  const original=async()=> (await q("select pg_get_triggerdef(oid) t,to_regclass('public.fanfic_entregas') e from pg_trigger where tgname='notificaciones_push'")).rows;
  const base=await original();
- await assert.rejects(q(up.replace(/commit;\s*$/i,'select 1/0;commit;')),e=>e.code==='22012');
+ await assert.rejects(q('begin;\n'+up+'\nselect 1/0;commit;'),e=>e.code==='22012');
  await q('rollback');assert.deepEqual(await original(),base);
- await q(up);await q(down);assert.deepEqual(await original(),base);
- await q(up);await q('begin');
+ await q('begin;\n'+up+'\ncommit;');await q(down);assert.deepEqual(await original(),base);
+ await q('begin;\n'+up+'\ncommit;');await q('begin');
  console.log('Archivo completo, aborto al final y recuperación OK');
  const h=id(11),c=id(21);
  await q("update fanfic_escritores set habilitado=true;commit;set statement_timeout='4s'");

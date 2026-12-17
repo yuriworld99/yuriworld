@@ -23,7 +23,7 @@ La transacción bloquea historia y capítulo publicados antes de los cambios, va
 
 ## Reversión y revisión previa
 
-- No se ha autorizado ninguna instalación remota. El archivo de migración contiene BEGIN y COMMIT. Ante un error hay que abortar la transacción completa.
+- No se ha autorizado ninguna instalación remota. El archivo de migración requiere un cliente que incluya el historial en la misma transacción. Ante un error hay que abortar la transacción completa.
 - Antes de pedir la instalación, comparar el esquema real y guardar una copia privada de restricciones, políticas, disparadores, permisos y datos afectados. Revisar especialmente notificaciones_push, avisar_push, push_enviada, las claves de profiles, las restricciones de tipos y las políticas generales. La migración comprueba la firma básica del disparador y aborta ante incompatibilidad. Confirmar también que ningún otro proceso externo envíe avisos del piloto.
 - social.cjs ensaya social-reversion.sql dentro de un punto de restauración, verifica que rechaza una instalación con datos y restaura una vacía. Comprueba la eliminación de la función auxiliar y el disparador original. El archivo de ensayo exige socket local, sin TCP y base de fixture. No ejecutarlo en producción.
 - Si una futura instalación confirmada necesitara retirarse, detener el uso de la interfaz social, preservar las interacciones y preparar una migración compensatoria revisada contra el respaldo. Con datos existentes, revocar el acceso a la RPC y desactivar únicamente los disparadores sociales de publicación tras autorización. Mantener RLS, exclusión de push y referencias hasta decidir la recuperación. No eliminar tablas con contenido ni alterar el historial. Revertir los archivos web a la versión previa mediante PR independiente.
@@ -36,7 +36,7 @@ Entorno local validado con PostgreSQL 17.11 y PostgREST 14.18. social-fixture.sq
 
 Antes de instalar se requiere autorización separada. Releer el SHA del PR, el historial remoto, los tipos admitidos, los permisos y el contrato del disparador. Guardar en ubicación privada un inventario de tablas, ACL, políticas, índices, restricciones y funciones afectadas, incluidos avisar_push, fanfic_proteger_aviso y sus disparadores. Conservar las definiciones sensibles cifradas fuera del repositorio, comprobar el manifiesto SHA-256 y la posibilidad de restaurar desde un respaldo vigente del proveedor. Registrar recuentos y huellas agregadas de las columnas anteriores sin exportar datos personales. No usar el respaldo de etapa 6 como respaldo actualizado.
 
-Aplicar exclusivamente 20261216010000_fanfic_social.sql una sola vez con el mecanismo de migración autorizado. El archivo contiene BEGIN/COMMIT, lock_timeout de 3 s y statement_timeout de 30 s por sentencia. Ante un fallo, revertir la transacción abierta y comprobar objetos e historial antes de cualquier reintento. Tras una pérdida de conexión o resultado incierto, verificar primero si hubo confirmación. Nunca repetir a ciegas. Cotejar SQL registrado, ACL, políticas, disparador, avisos, denuncias y Cron. No generar pruebas remotas sin permiso.
+Aplicar exclusivamente 20261216010000_fanfic_social.sql una sola vez con el mecanismo de migración autorizado. El archivo carece de delimitadores externos y fija mediante SET LOCAL lock_timeout de 3 s y statement_timeout de 30 s por sentencia. Ante un fallo, revertir la transacción abierta y comprobar objetos e historial antes de cualquier reintento. Tras una pérdida de conexión o resultado incierto, verificar primero si hubo confirmación. Nunca repetir a ciegas. Cotejar SQL registrado, ACL, políticas, disparador, avisos, denuncias y Cron. No generar pruebas remotas sin permiso.
 
 La reversión de ensayo rechaza también una instalación con solo reservas de entrega. Ante una reversión futura, preservar esas reservas junto a las demás interacciones. Mantener la exclusión del push en vigor mientras existan avisos sociales. No ejecutar el archivo de ensayo en el proyecto real.
 
@@ -55,3 +55,21 @@ Pruebas en PostgreSQL 17.12, PostgREST 14.18 y Chromium local con social-local.s
 - R01 y R03 tienen alcance parcial. El ejecutor incluye catálogo, lector y contratos compartidos en el esquema reducido. Adicionalmente se ejecutaron fanfic.cjs, fichas-db.cjs, capitulos-db.cjs, capitulos-orden.cjs --instalada, publicacion-db.cjs y publicacion-acceso.cjs en bases descartables con las migraciones correspondientes hasta cada etapa, sin instalar la etapa 7 en esas bases históricas. No equivale a una regresión completa del sitio en producción.
 
 La reversión local también retira ff7_cap_historia. Antes de instalar revisar el tiempo de bloqueo del índice compuesto sobre fanfic_capitulos. Permanecen pendientes la segunda cuenta común real y la validación con contenido real autorizado de etapa 6.
+
+## C.2-T · transacción de la CLI e historial
+
+Con Supabase CLI 3.6.0 en PATH, ejecutar desde la raíz:
+
+```sh
+SDK_FILE=/ruta/local/supabase.js bash supabase/tests/social-local.sh --cli
+```
+
+El ensayo crea otro clúster descartable. La preparación utiliza un socket privado. Solo la fase de CLI escucha en 127.0.0.1:57432 con SCRAM y una contraseña efímera. El entorno del subproceso no hereda las credenciales de Supabase. El workflow verifica el SHA-256 del archivo comprimido de la CLI y el de la migración.
+
+El inventario de social-cli.cjs contiene solo versiones, nombres y huellas SHA-256 de las diez migraciones anteriores. Cada una tenía una única sentencia almacenada cuyo contenido coincide byte por byte con el archivo local. Se copian a un directorio temporal con los prefijos registrados. Cambian cinco prefijos, sin tocar los archivos históricos ni el historial remoto. El ensayo exige que el dry-run muestre solo la migración social.
+
+En cada copia se observa el xid y se validan los límites en el primer DDL, un índice intermedio, el último GRANT y el INSERT de historial. Los fallos se provocan con objetos de prueba externos al SQL. Se compara el catálogo y los datos anteriores, se retira el fallo local y se comprueban el reintento y la segunda ejecución sin duplicados. Las pruebas de bloqueo y de sentencia consumen aproximadamente 33 segundos. El historial simulado ya existe, como en el proyecto original. La preparación interna de la tabla de historial de la CLI es independiente del lote.
+
+El código de migration-apply.ts de la CLI 3.6.0 ejecuta secuencialmente archivos con control explícito de transacción. Sin esos delimitadores, la migración 7 se ejecuta en un solo lote compatible que incluye el registro de versión. No agregar sentencias incompatibles como CREATE INDEX CONCURRENTLY. No ejecutar con autocommit ni asumir que el conector HTTP usa el mismo código.
+
+La correspondencia debe verificarse de nuevo contra el historial vigente antes de una eventual instalación. El acceso de la CLI a un proyecto alojado requiere autorización propia de plataforma para obtener un rol temporal o una conexión PostgreSQL autorizada. El conector no transfiere esa sesión a la CLI. No se ha probado una instalación remota ni se dispone de un respaldo completo de producción. El respaldo parcial de definiciones no permite reconstruir todas las filas. Mantener bloqueada la instalación hasta resolver el acceso al mecanismo verificado y obtener autorización independiente. No reparar el historial manualmente.

@@ -25,7 +25,7 @@ jobs:
       - name: Comprobar SQL e instalar dependencias locales
         shell: bash
         run: |
-          echo '35b4b717187d90dc3c1429d7a2c5ad0d7cbf5caa9003751478fdad218712ac53  supabase/migrations/20261216010000_fanfic_social.sql' | sha256sum -c -
+          echo '773c268d04be9c3932023e90a84d38b0349b4bb521fabc0787fab7431e0818f3  supabase/migrations/20261216010000_fanfic_social.sql' | sha256sum -c -
           npm install --prefix "$RUNNER_TEMP/deps" --ignore-scripts --no-audit --no-fund pg@8.16.3 playwright@1.56.1 @supabase/supabase-js@2.49.4
           export NODE_PATH="$RUNNER_TEMP/deps/node_modules"
           "$NODE_PATH/.bin/playwright" install --with-deps chromium
@@ -44,6 +44,15 @@ jobs:
           mkdir informes
           git rev-parse HEAD > informes/commit.txt
           time bash supabase/tests/social-local.sh 2>&1 | tee informes/pruebas.log
+      - name: Atomicidad con Supabase CLI 3.6.0 y PostgreSQL descartable
+        shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/cli7"
+          curl -fsSL --retry 2 https://github.com/supabase/cli/releases/download/v3.6.0/supabase_linux_amd64.tar.gz -o "$RUNNER_TEMP/cli7.tar.gz"
+          echo "cbba6a39960ff3b4ca8c8052c0ae41dd150d15f0fa50fe1d86e29e2e96890327  $RUNNER_TEMP/cli7.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/cli7.tar.gz" -C "$RUNNER_TEMP/cli7" supabase
+          export PATH="$RUNNER_TEMP/cli7:$PATH"
+          bash supabase/tests/social-local.sh --cli 2>&1 | tee informes/atomicidad.log
       - name: Conservar resultados y capturas ficticias
         if: always()
         uses: actions/upload-artifact@v4

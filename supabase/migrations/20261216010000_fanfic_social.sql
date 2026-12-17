@@ -1,5 +1,4 @@
 -- Piloto administrativo. Sin cambios en datos ni tareas programadas.
-begin;
 set local lock_timeout='3s';
 set local statement_timeout='30s';
 -- Solo identificadores. Un borrado en la bandeja no reinicia la entrega.
@@ -403,4 +402,3 @@ begin
 end $$;
 revoke all on function public.fanfic_social from public,anon,authenticated;
 grant execute on function public.fanfic_social to authenticated;
-commit;
