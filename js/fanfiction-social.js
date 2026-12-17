@@ -1,13 +1,15 @@
 // Un componente por ficha, panel de lectura o cola administrativa.
 // Al cerrar el panel se descarta el árbol completo, incluidas respuestas tardías.
-function fanficSocial(parent,h=null,c=null) {
+function fanficSocial(parent,h=null,c=null,hiloFicha=false) {
+  const comments=!!c||hiloFicha;
+  const emojis=["❤️","😍","🥹","😂","😮","😢"];
   function el(p,tag,txt="",cls=""){
     const x=document.createElement(tag);
     x.className=cls;x.textContent=txt;p.append(x);return x;
   }
   const root=el(parent,"section","","ff7");
   if(c){const close=el(root,"button","Cerrar","bib-btn");close.type="button";close.style.float="right";close.onclick=()=>parent.parentElement.querySelector(".ff6-barra [aria-expanded=true]")?.click();}
-  const title=el(root,"h3",!h?"Denuncias sociales pendientes":c?"Comunidad":"Reseñas");
+  const title=hiloFicha?null:el(root,"h3",!h?"Denuncias sociales pendientes":c?"Comunidad":"Reseñas");
   const status=el(root,"div");status.role="status";
   const info=el(root,"div"),list=el(root,"div");
   const fila=p=>el(p,"div","","ff7-fila");
@@ -79,7 +81,7 @@ function fanficSocial(parent,h=null,c=null) {
       const label=s.votos+(s.votos===1?" voto":" votos");
       if(s.propia)el(votes,"strong",label);
       else button(votes,(s.voto?"♥ ":"♡ ")+label,async()=>summary(await rpc("votar",{numero:s.voto?0:1})),s.voto);
-      for(const emoji of ["❤️","😍","🥹","😂","😮","😢"]){
+      for(const emoji of emojis){
         const text=emoji+" "+(s.emojis[emoji]||0);
         if(s.propia)el(votes,"span",text);
         else button(votes,text,async()=>summary(await rpc("reaccionar",{valor:s.reaccion===emoji?null:emoji})),s.reaccion===emoji);
@@ -111,7 +113,7 @@ function fanficSocial(parent,h=null,c=null) {
         const select=el(tools,"select");select.setAttribute("aria-label","Motivo");
         for(const [k,v] of Object.entries({spam:"Spam",acoso:"Acoso",contenido_inapropiado:"Contenido inapropiado"}))select.add(new Option(v,k));
         button(tools,"Enviar denuncia",async()=>{
-          await rpc("denunciar",{objeto:row.id,valor:select.value});
+          await rpc(comments?"denunciar_comentario":"denunciar",{objeto:row.id,valor:select.value});
           tools.textContent="Denuncia enviada.";
         });
       });
@@ -119,14 +121,14 @@ function fanficSocial(parent,h=null,c=null) {
     return bar;
   }
   async function load(n=0,target=list,parentId=null){
-    const result=await rpc(!h?"pendientes":c?"comentarios":"resenas",{objeto:parentId,pagina:n});
+    const result=await rpc(!h?"pendientes":comments?"comentarios":"resenas",{objeto:parentId,pagina:n});
     const rows=result.items;
     if(!rows.length&&n)return load(n-1,target,parentId);
     if(target===list)page=n;
-    if(h&&!c)summary(result);
+    if(h&&!comments)summary(result);
     target.replaceChildren();
     const reload=()=>load(n,target,parentId);
-    if(!rows.length&&(!h||c))el(target,"p",h?"Todavía no hay comentarios.":"Sin denuncias pendientes.");
+    if(!rows.length&&(!h||comments))el(target,"p",h?"Todavía no hay comentarios.":"Sin denuncias pendientes.");
     for(const row of rows.slice(0,20)){
       const block=el(target,"div","","ff7-item");
       if(!h){
@@ -142,10 +144,25 @@ function fanficSocial(parent,h=null,c=null) {
       }
       const deleted=row.estado==="eliminado";
       el(block,"strong",deleted?"Comentario eliminado":(row.nombre||"Sin firma")+(row.editado?" · Editado":""));
+      if(row.es_autor)el(block,"strong"," · Escritor","ff7-autor");
       if(row.estrellas)el(block,"span"," ★".repeat(row.estrellas));
       if(!deleted)el(block,"p",row.texto);
-      const bar=deleted||(!c&&row.propio)?fila(block):actions(block,row,reload);
-      if(c&&!parentId){
+      const bar=deleted||(!comments&&row.propio)?fila(block):actions(block,row,reload);
+      if(comments&&!deleted){
+        const reactions=el(block,"details");
+        const total=Object.values(row.emojis||{}).reduce((n,x)=>n+x,0);
+        el(reactions,"summary",(row.reaccion||"Reacciones")+" · "+total);
+        const choices=fila(reactions);
+        for(const emoji of emojis){
+          const label=emoji+" "+(row.emojis?.[emoji]||0);
+          if(row.propio)el(choices,"span",label);
+          else button(choices,label,async()=>{
+            await rpc("reaccion_comentario",{objeto:row.id,valor:row.reaccion===emoji?null:emoji});
+            await reload();
+          },row.reaccion===emoji);
+        }
+      }
+      if(comments&&!parentId){
         const form=el(block,"div"),thread=el(block,"div","","ff7-hilo");
         if(!deleted)button(bar,"Responder",()=>{
           form.replaceChildren();editor(form,"comentar",()=>load(0,thread,row.id),{},row.id);
@@ -159,6 +176,11 @@ function fanficSocial(parent,h=null,c=null) {
   }
   async function init(){
     if(!h)return load();
+    if(hiloFicha){
+      const compose=()=>editor(info,"comentar",async()=>{compose();await load();});
+      if(!info.childElementCount)compose();
+      return load();
+    }
     if(c)summary(await rpc("resumen"));
     else await load();
     if(c)button(list,"Ver comentarios",()=>load());

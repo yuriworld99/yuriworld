@@ -25,3 +25,6 @@
 .ff7 [role=status]:not(:empty) { padding:10px; background:var(--fondo-suave) }
 .ff7[aria-busy=true] button { opacity:.7 }
 #admin-ff .ff7 .bib-btn { cursor:pointer; border:1px solid var(--borde-medio); border-radius:20px; color:var(--violeta-texto); background:var(--superficie); margin:3px }
+
+.ff7 .ff7-autor { color:var(--violeta-texto) }
+.ff7-item details > summary { cursor:pointer; padding:10px 0 }

@@ -13,20 +13,28 @@ create index ff7_entregas_actor on public.fanfic_entregas(actor);
 alter table public.fanfic_entregas enable row level security;
 revoke all on public.fanfic_entregas from public,anon,authenticated;
 
+create unique index ff7_cap_historia on public.fanfic_capitulos(id,historia_id);
 create table public.fanfic_comentarios(
  id uuid primary key default gen_random_uuid(),
- capitulo_id uuid not null references public.fanfic_capitulos on delete cascade,
+ historia_id uuid not null references public.fanfic_historias on delete cascade,
+ capitulo_id uuid,
+ foreign key(capitulo_id,historia_id) references public.fanfic_capitulos(id,historia_id) on delete cascade,
+ -- Un ámbito no nulo evita que MATCH SIMPLE omita el control de hilos de ficha.
+ ambito text generated always as (coalesce(capitulo_id::text,'ficha')) stored,
+ raiz boolean generated always as (padre_id is null) stored,
+ requiere_raiz boolean generated always as (true) stored,
  usuario_id uuid not null references public.profiles on delete cascade,
  padre_id uuid, texto text, version int not null default 1,
  estado text not null default 'visible' check(estado in ('visible','eliminado','moderado')),
  created_at timestamptz not null default clock_timestamp(),
  updated_at timestamptz not null default clock_timestamp(),
- unique(id,capitulo_id),
- foreign key(padre_id,capitulo_id) references public.fanfic_comentarios(id,capitulo_id) on delete cascade,
+ unique(id,historia_id,ambito,raiz),
+ foreign key(padre_id,historia_id,ambito,requiere_raiz)
+ references public.fanfic_comentarios(id,historia_id,ambito,raiz) on delete cascade,
  check(case when estado='eliminado' then texto is null else texto is not null and length(texto)<=1000 and texto ~ '[^[:space:]]' end)
 );
-create index ff7_hilo on public.fanfic_comentarios(capitulo_id,padre_id,created_at desc,id desc);
-create index ff7_raices on public.fanfic_comentarios(capitulo_id,created_at desc,id desc) where padre_id is null;
+create index ff7_hilo on public.fanfic_comentarios(historia_id,ambito,padre_id,created_at desc,id desc);
+create index ff7_raices on public.fanfic_comentarios(historia_id,ambito,created_at desc,id desc) where padre_id is null;
 create index ff7_padre on public.fanfic_comentarios(padre_id) where padre_id is not null;
 create index ff7_comentarista on public.fanfic_comentarios(usuario_id,created_at desc);
 
@@ -52,11 +60,13 @@ create table public.fanfic_votos(
 );
 create index ff7_votos on public.fanfic_votos(usuario_id,capitulo_id);
 create table public.fanfic_reacciones(
- capitulo_id uuid not null references public.fanfic_capitulos on delete cascade,
+ capitulo_id uuid references public.fanfic_capitulos on delete cascade,
+ comentario_id uuid references public.fanfic_comentarios on delete cascade,
  usuario_id uuid not null references public.profiles on delete cascade,
  created_at timestamptz not null default clock_timestamp(),
  reaccion text not null check(reaccion in ('❤️','😍','🥹','😂','😮','😢')),
- primary key(capitulo_id,usuario_id)
+ check(num_nonnulls(capitulo_id,comentario_id)=1),
+ unique(capitulo_id,usuario_id), unique(comentario_id,usuario_id)
 );
 create index ff7_reacciones on public.fanfic_reacciones(usuario_id,capitulo_id);
 create table public.fanfic_seguimientos_historias(
@@ -126,7 +136,7 @@ alter table public.notificaciones add column ff_historia uuid,add column ff_capi
  drop constraint notificaciones_tipo_check,
  add constraint notificaciones_tipo_check check(tipo in ('me_gusta','comentario','respuesta','repost','seguidor','mencion','me_gusta_respuesta','cita',
  'ff_aprobar','ff_rechazar','ff_corregir','ff_programada','ff_error','ff_retirar','ff_sancionar','ff_revocar',
- 'ff_social_comentario','ff_social_respuesta','ff_social_voto','ff_social_reaccion','ff_social_resena',
+ 'ff_social_comentario','ff_social_respuesta','ff_social_voto','ff_social_reaccion','ff_social_reaccion_comentario','ff_social_resena',
  'ff_social_historia','ff_social_escritor','ff_social_nueva','ff_social_capitulo')),
  add constraint ff7_formato check(case when left(tipo,10)='ff_social_' then
   push_enviada is true and ff_historia is not null and ff_objeto is not null and actor_id<>destinatario_id
@@ -204,7 +214,7 @@ begin
   if denuncia.tipo='fanfic_comentario' then
    select * into comentario from public.fanfic_comentarios where id=denuncia.objeto_id for update;
    c:=comentario.capitulo_id; autor:=comentario.usuario_id;
-   select historia_id into h from public.fanfic_capitulos where id=c;
+   h:=comentario.historia_id;
    if accion='moderar' then
     update public.fanfic_comentarios set estado='moderado',version=version+1 where id=comentario.id and version=revision and estado='visible';
     if not found then raise exception 'Contenido retirado o modificado';end if;
@@ -231,10 +241,10 @@ begin
  ) then raise exception 'Contenido no disponible';end if;
  if accion='resumen' then
   r:=jsonb_build_object('propia',autor=u);
- elsif accion in ('comentarios','comentar','editar','eliminar') and c is not null then
+ elsif accion in ('comentarios','comentar','editar','eliminar') then
   if accion<>'comentarios' then perform public.fanfic_social_limite(u,'comentarios',5);end if;
   if accion in ('comentarios','comentar') and objeto is not null then
-   select * into padre from public.fanfic_comentarios where id=objeto and capitulo_id=c and padre_id is null
+   select * into padre from public.fanfic_comentarios where id=objeto and historia_id=h and capitulo_id is not distinct from c and padre_id is null
     and (estado='visible' or (accion='comentarios' and estado='eliminado')) for share;
    if padre.id is null or public.fanfic_social_bloqueo(u,padre.usuario_id) then raise exception 'Hilo no disponible';end if;
   end if;
@@ -242,10 +252,14 @@ begin
    select jsonb_build_object('items',coalesce(jsonb_agg(t),'[]')) into r from (
     select m.id,m.version,m.estado,m.texto,m.version>1 editado,
      case when m.estado='visible' then p.username end nombre,m.usuario_id=u propio,
+     m.estado='visible' and m.usuario_id=autor es_autor,
+     case when m.estado='visible' then (select jsonb_object_agg(e.reaccion,e.n) from
+       (select reaccion,count(*) n from public.fanfic_reacciones where comentario_id=m.id group by reaccion) e) end emojis,
+     (select reaccion from public.fanfic_reacciones where comentario_id=m.id and usuario_id=u) reaccion,
      exists(select from public.fanfic_comentarios z where z.padre_id=m.id and z.estado='visible'
       and not public.fanfic_social_bloqueo(u,z.usuario_id)) respuestas
     from public.fanfic_comentarios m join public.profiles p on p.id=m.usuario_id
-    where m.capitulo_id=c and (m.padre_id=objeto or (objeto is null and m.padre_id is null))
+    where m.historia_id=h and m.ambito=coalesce(c::text,'ficha') and (m.padre_id=objeto or (objeto is null and m.padre_id is null))
     and not public.fanfic_social_bloqueo(u,m.usuario_id)
     and (m.estado='visible' or (m.estado='eliminado' and exists(select from public.fanfic_comentarios z
       where z.padre_id=m.id and z.estado='visible' and not public.fanfic_social_bloqueo(u,z.usuario_id))))
@@ -256,12 +270,12 @@ begin
    if accion='comentar' then
     -- El límite ya serializó a este usuario. Reintentos cercanos no duplican el hilo.
     select id into nuevo from public.fanfic_comentarios
-     where usuario_id=u and capitulo_id=c and padre_id is not distinct from objeto
+     where usuario_id=u and historia_id=h and capitulo_id is not distinct from c and padre_id is not distinct from objeto
      and texto=btrim(valor) and estado='visible' and created_at>clock_timestamp()-interval '1 minute'
      order by created_at desc limit 1;
     if found then return jsonb_build_object('id',nuevo);end if;
-    insert into public.fanfic_comentarios(capitulo_id,usuario_id,padre_id,texto)
-    values(c,u,objeto,btrim(valor)) returning id into nuevo;
+    insert into public.fanfic_comentarios(historia_id,capitulo_id,usuario_id,padre_id,texto)
+    values(h,c,u,objeto,btrim(valor)) returning id into nuevo;
     receptor:=coalesce(padre.usuario_id,autor);clave:=nuevo;
     evento:=case when objeto is null then 'comentario' else 'respuesta' end;
     r:=jsonb_build_object('id',nuevo);
@@ -269,7 +283,7 @@ begin
     update public.fanfic_comentarios m set texto=case when accion='editar' then btrim(valor) end,
      estado=case when accion='editar' then 'visible' else 'eliminado' end,
      version=version+1,updated_at=clock_timestamp()
-    where m.capitulo_id=c and m.id=objeto and usuario_id=u and estado='visible' and version=revision
+    where m.historia_id=h and m.capitulo_id is not distinct from c and m.id=objeto and usuario_id=u and estado='visible' and version=revision
      and (m.padre_id is null or exists(select from public.fanfic_comentarios z where z.id=m.padre_id
        and z.estado<>'moderado' and not public.fanfic_social_bloqueo(u,z.usuario_id)));
     if not found then raise exception 'Comentario no disponible o desactualizado';end if;
@@ -325,20 +339,36 @@ begin
     if found then evento:='escritor';clave:=autor;end if;
    else delete from public.fanfic_seguimientos_escritores where escritor_id=autor and usuario_id=u;end if;
   end if;
- elsif accion='denunciar' and valor in ('spam','acoso','contenido_inapropiado') then
-  perform public.fanfic_social_limite(u,'denuncia',5);
-  if c is null then
+ elsif accion in ('denunciar','denunciar_comentario','reaccion_comentario') then
+  if accion<>'reaccion_comentario' then
+   if valor is null or valor not in ('spam','acoso','contenido_inapropiado') then raise exception 'Motivo inválido';end if;
+   perform public.fanfic_social_limite(u,'denuncia',5);
+  else
+   perform public.fanfic_social_limite(u,'apoyo',30);
+  end if;
+  if c is null and accion='denunciar' then
    select usuario_id into receptor from public.fanfic_resenas where id=objeto and historia_id=h and not moderada for share;
   else
-   select usuario_id into receptor from public.fanfic_comentarios m where id=objeto and capitulo_id=c and estado='visible'
+   select usuario_id into receptor from public.fanfic_comentarios m where id=objeto and historia_id=h and capitulo_id is not distinct from c and estado='visible'
     and (padre_id is null or exists(select from public.fanfic_comentarios z where z.id=m.padre_id and z.estado<>'moderado'
       and not public.fanfic_social_bloqueo(u,z.usuario_id))) for share;
   end if;
   if receptor is null or receptor=u or public.fanfic_social_bloqueo(u,receptor) then raise exception 'Objeto inválido';end if;
+  if accion='reaccion_comentario' then
+   if valor is null then
+    delete from public.fanfic_reacciones where comentario_id=objeto and usuario_id=u;
+   else
+    insert into public.fanfic_reacciones(comentario_id,usuario_id,reaccion) values(objeto,u,valor)
+     on conflict(comentario_id,usuario_id) do update set reaccion=excluded.reaccion
+     where fanfic_reacciones.reaccion<>excluded.reaccion;
+    if found then evento:='reaccion_comentario';clave:=objeto;end if;
+   end if;
+  else
   insert into public.denuncias(denunciante_id,tipo,objeto_id,motivo)
-   values(u,case when c is null then 'fanfic_resena' else 'fanfic_comentario' end,objeto,valor)
+   values(u,case when c is null and accion='denunciar' then 'fanfic_resena' else 'fanfic_comentario' end,objeto,valor)
    on conflict do nothing;
   if not found then raise exception 'Denuncia duplicada';end if;
+  end if;
  else raise exception 'Acción inválida';end if;
  if accion in ('resumen','votar','reaccionar') and c is not null then
   r:=r||jsonb_build_object('votos',(select count(*) from public.fanfic_votos where capitulo_id=c),

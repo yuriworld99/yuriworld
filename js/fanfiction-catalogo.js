@@ -98,6 +98,10 @@ function iniciarCatalogo(id, el, fichas, cargarEditor, cerrarEditor, lector) {
       social.className="ff7-ficha";
       el(social,"summary","Reseñas y seguimiento");
       social.ontoggle=()=>{if(social.open&&social.childElementCount===1)fanficSocial(social,clave);};
+      const hilo=el(contenido,"details","");
+      hilo.className="ff7-ficha ff7-comentarios";
+      el(hilo,"summary","Comentarios de la historia");
+      hilo.ontoggle=()=>{if(hilo.open&&hilo.childElementCount===1)fanficSocial(hilo,clave,null,true);};
       el(contenido,"h3","Capítulos publicados · "+h.cantidad);
       lector.indice(contenido,clave,r);
       paginas(contenido,pagina,h.cantidad>(pagina+1)*30,x=>abrir(clave,x));

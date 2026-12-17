@@ -39,3 +39,19 @@ Antes de instalar se requiere autorización separada. Releer el SHA del PR, el h
 Aplicar exclusivamente 20261216010000_fanfic_social.sql una sola vez con el mecanismo de migración autorizado. El archivo contiene BEGIN/COMMIT, lock_timeout de 3 s y statement_timeout de 30 s por sentencia. Ante un fallo, revertir la transacción abierta y comprobar objetos e historial antes de cualquier reintento. Tras una pérdida de conexión o resultado incierto, verificar primero si hubo confirmación. Nunca repetir a ciegas. Cotejar SQL registrado, ACL, políticas, disparador, avisos, denuncias y Cron. No generar pruebas remotas sin permiso.
 
 La reversión de ensayo rechaza también una instalación con solo reservas de entrega. Ante una reversión futura, preservar esas reservas junto a las demás interacciones. Mantener la exclusión del push en vigor mientras existan avisos sociales. No ejecutar el archivo de ensayo en el proyecto real.
+
+## Fase B · ampliación del PR 7
+
+La ficha abre por separado reseñas y comentarios. La RPC distingue el hilo de ficha (capítulo nulo) del hilo del lector. La clave externa compuesta exige la misma historia y ámbito y un padre raíz. El distintivo de escritor se calcula con la autoría de la historia. La sanción de publicación no se extiende a la conversación. Para comentarios se usan denunciar_comentario y reaccion_comentario con el identificador de comentario, historia y capítulo cuando corresponda. El aviso ff_social_reaccion_comentario se dirige al comentarista. El borrado del aviso no reinicia la entrega.
+
+Se conserva la preferencia de dispositivo de js/push.js y suscripciones_push. No se encontró un interruptor independiente de avisos internos por tipo en los componentes revisados. El disparador general no consulta push_enviada antes de llamar por HTTP. Por ello se conserva el filtro del PR y se prueba la ruta de los 16 tipos anteriores con un receptor local, sin HTTP real.
+
+Pruebas en PostgreSQL 17.12, PostgREST 14.18 y Chromium local con social-local.sh:
+
+- F01–F10, S01–S10 y M01–M03 en social.cjs, social-browser.cjs y social-integracion.cjs. Se incluyen 41 comentarios con páginas de 20, 20 y 1, respuestas cruzadas, autor sancionado y bloqueos en ambos sentidos.
+- C01–C05 y P01 en social-pares.cjs, con dos conexiones y detección de bloqueos. Se comprueban también permisos, avisos y republicación.
+- N01–N04 y B01 en social.cjs, social-pares.cjs y social-integracion.cjs. Se provoca un fallo antes del COMMIT y se verifica la recuperación de definiciones y datos ficticios.
+- P02, R02 y V01–V03 en social-browser.cjs y lector.cjs. Las capturas de ficha incluyen comentarios en 360 y 1280 px. Se comprueba el área de desplazamiento antes y después del panel.
+- R01 y R03 tienen alcance parcial. El ejecutor incluye catálogo, lector y contratos compartidos en el esquema reducido. Adicionalmente se ejecutaron fanfic.cjs, fichas-db.cjs, capitulos-db.cjs, capitulos-orden.cjs --instalada, publicacion-db.cjs y publicacion-acceso.cjs en bases descartables con las migraciones correspondientes hasta cada etapa, sin instalar la etapa 7 en esas bases históricas. No equivale a una regresión completa del sitio en producción.
+
+La reversión local también retira ff7_cap_historia. Antes de instalar revisar el tiempo de bloqueo del índice compuesto sobre fanfic_capitulos. Permanecen pendientes la segunda cuenta común real y la validación con contenido real autorizado de etapa 6.

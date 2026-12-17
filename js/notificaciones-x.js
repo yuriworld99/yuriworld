@@ -110,6 +110,7 @@
 
   function textoDeGrupo(grupo, nombres) {
     const avisos={
+      ff_social_reaccion_comentario:"Reaccionaron a tu comentario.",
       ff_social_comentario:"Recibiste un comentario.",ff_social_respuesta:"Respondieron a tu comentario.",
       ff_social_voto:"Tu capítulo recibió un voto.",ff_social_reaccion:"Reaccionaron a tu capítulo.",
       ff_social_resena:"Tu historia recibió una reseña.",ff_social_historia:"Alguien sigue tu historia.",

@@ -28,10 +28,10 @@ async function test(){
  await q("update fanfic_escritores set habilitado=true;commit;set statement_timeout='4s'");
  await b.connect();await b.query("set statement_timeout='4s'");
  await login(2);await login(2,b);
- async function race(args,errors){
+ async function race(args,errors,second=args){
   await q('begin');
   await rpc(...args);
-  const result=call(b,...args).then(()=>null,e=>e);
+  const result=call(b,...second).then(()=>null,e=>e);
   let seen=false;
   try{
    const end=Date.now()+1500;
@@ -58,8 +58,17 @@ async function test(){
  const review=(await rpc('resenas',h)).items[0];
  await rpc('denunciar',h,null,review.id,'acoso');
  await login(1,b);
+ await race(['reaccion_comentario',h,c,comment,'😢']);
+ assert.deepEqual((await rpc('comentarios',h,c)).items[0].emojis,{'😢':1});
  await race(['moderar',null,null,(await rpc('pendientes')).items[0].id,null,null,review.version],/disponible/);
  assert.equal((await rpc('resenas',h)).total,0);
+ await rpc('denunciar_comentario',h,c,comment,'spam');
+ const report=(await rpc('pendientes')).items[0];
+ await login(2,b);
+ await race(['moderar',null,null,report.id,null,null,report.version],/desactualizado/,
+   ['editar',h,c,comment,'Edición tardía',null,report.version]);
+ assert.equal((await rpc('comentarios',h,c)).items.length,0);
+ console.log('Moderación concurrente con edición OK');
  await q(`reset role;
  update fanfic_historias set programada=now()-interval '1 minute',destino='${id(23)}',version_programada=version;
  select fanfic_despachar();
@@ -69,7 +78,7 @@ async function test(){
  select fanfic_salida_programada(id,null,version,true) from fanfic_historias where id='${id(12)}';
  `);
  const types=(await q("select tipo from notificaciones where left(tipo,10)='ff_social_'")).rows.map(x=>x.tipo);
- for(const evt of ['capitulo','nueva','historia','escritor','comentario','reaccion','voto','resena'])
+ for(const evt of ['reaccion_comentario','capitulo','nueva','historia','escritor','comentario','reaccion','voto','resena'])
   assert.equal(types.filter(t=>t==='ff_social_'+evt).length,1,evt);
  assert.equal((await q("select * from push_local where tipo like 'ff%' and tipo<>'ff_programada'")).rowCount,0);
  console.log('Publicaciones, deduplicación y moderación OK');
@@ -80,8 +89,8 @@ async function test(){
  await race(['votar',h,c,null,null,1]);
  await q('reset role');
  assert.equal((await q("select from notificaciones where tipo='ff_social_voto'")).rowCount,0);
- await q(`insert into fanfic_comentarios(capitulo_id,usuario_id,texto)
- select '${c}','${id(1)}',repeat('Mariposas ',25) from generate_series(1,10000);
+ await q(`insert into fanfic_comentarios(historia_id,capitulo_id,usuario_id,texto)
+ select '${h}','${c}','${id(1)}',repeat('Mariposas ',25) from generate_series(1,10000);
  insert into profiles(id) select lpad(i::text,32,'0')::uuid from generate_series(100,50099)i;
  insert into fanfic_votos(capitulo_id,usuario_id) select '${c}',id from profiles where username is null;
  insert into fanfic_reacciones(capitulo_id,usuario_id,reaccion) select '${c}',id,'❤️' from profiles where username is null limit 30000;

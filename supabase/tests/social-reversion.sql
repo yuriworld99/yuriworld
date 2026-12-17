@@ -37,4 +37,5 @@ alter table public.notificaciones drop constraint ff7_formato,drop column ff_his
  'ff_aprobar','ff_rechazar','ff_corregir','ff_programada','ff_error','ff_retirar','ff_sancionar','ff_revocar'));
 create or replace trigger notificaciones_push after insert on public.notificaciones
  for each row execute function public.avisar_push();
+drop index public.ff7_cap_historia;
 commit;
