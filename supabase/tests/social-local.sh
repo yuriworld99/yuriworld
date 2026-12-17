@@ -19,7 +19,8 @@ const {Client}=require('pg'),fs=require('fs'),path=require('path')
 function read(p){return fs.readFileSync(p,'utf8').replace(/^\\set.*$/gm,'').replace(/^\\ir (.*)$/gm,(_,f)=>read(path.resolve(path.dirname(p),f)))}
 ;(async()=>{let c=new Client({database:'postgres'});await c.connect();await c.query('create database etapa45');await c.end();c=new Client();await c.connect();await c.query(read('supabase/tests/catalogo-ci.sql').replace(" 'etapa45'"," 'etapa45'"));await c.end()})().catch(e=>{console.error(e.message,e.where);process.exit(1)})
 JS
-for t in social social-pares social-browser catalogo-rutas catalogo lector; do
+node supabase/tests/social-historico.cjs
+for t in social social-acumulativo social-pares social-browser catalogo-rutas catalogo lector; do
   node "supabase/tests/$t.cjs"
 done
 # La última prueba confirma DDL y datos únicamente en el clúster que se descarta al salir.

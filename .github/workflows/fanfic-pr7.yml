@@ -1,0 +1,57 @@
+name: Fanfiction PR 7
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+permissions:
+  contents: read
+jobs:
+  social:
+    if: >-
+      github.repository == 'yuriworld99/yuriworld' &&
+      github.event.number == 7 &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'fanfic/etapa-7'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Comprobar SQL e instalar dependencias locales
+        shell: bash
+        run: |
+          echo '35b4b717187d90dc3c1429d7a2c5ad0d7cbf5caa9003751478fdad218712ac53  supabase/migrations/20261216010000_fanfic_social.sql' | sha256sum -c -
+          npm install --prefix "$RUNNER_TEMP/deps" --ignore-scripts --no-audit --no-fund pg@8.16.3 playwright@1.56.1 @supabase/supabase-js@2.49.4
+          export NODE_PATH="$RUNNER_TEMP/deps/node_modules"
+          "$NODE_PATH/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$NODE_PATH" >> "$GITHUB_ENV"
+          echo "CHROMIUM=$(node -p "require('playwright').chromium.executablePath()")" >> "$GITHUB_ENV"
+          echo "SDK_FILE=$NODE_PATH/@supabase/supabase-js/dist/umd/supabase.js" >> "$GITHUB_ENV"
+          mkdir "$RUNNER_TEMP/rest"
+          cd "$RUNNER_TEMP/rest"
+          curl --fail --silent --show-error --location --retry 2 https://github.com/PostgREST/postgrest/releases/download/v14.18/postgrest-v14.18-linux-static-x86-64.tar.xz | tar -xJ postgrest
+          echo 'e62299f98f67938f754291340b2fc07b69685546e6017b455ef3e776daef45ee  postgrest' | sha256sum -c -
+          echo "$RUNNER_TEMP/rest" >> "$GITHUB_PATH"
+          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+      - name: PostgreSQL privado, regresión 1–7, seguridad, concurrencia, recuperación y Chromium
+        shell: bash
+        run: |
+          mkdir informes
+          git rev-parse HEAD > informes/commit.txt
+          time bash supabase/tests/social-local.sh 2>&1 | tee informes/pruebas.log
+      - name: Conservar resultados y capturas ficticias
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fanfic-7-${{ github.event.pull_request.head.sha }}
+          retention-days: 3
+          path: |
+            informes/
+            capturas-social/
+            capturas-catalogo/
+            capturas-lector/

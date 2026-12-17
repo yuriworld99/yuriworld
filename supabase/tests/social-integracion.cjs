@@ -17,7 +17,7 @@ async function run(){
  create or replace function auth.uid() returns uuid stable language sql as $$
  select coalesce(nullif(current_setting('test.uid',true),''),current_setting('request.jwt.claims',true)::json->>'sub')::uuid$$;
  notify pgrst,'reload schema';commit`);
- const browser=await chromium.launch({executablePath:'/usr/bin/chromium'});
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium'});
  try{
  const {page}=await entorno(browser,1,390),url='http://127.0.0.1:3456/';
  const err=[]; page.on('pageerror',e=>err.push(e.message));
