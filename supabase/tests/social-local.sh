@@ -38,6 +38,11 @@ if [[ ${1:-} == --cli ]]; then
   node supabase/tests/social-cli.cjs
   exit 0
 fi
+if [[ ${1:-} == --biblioteca ]]; then
+  node supabase/tests/social-acumulativo.cjs --biblioteca
+  node supabase/tests/biblioteca.cjs
+  exit 0
+fi
 node supabase/tests/social-historico.cjs
 for t in social social-acumulativo social-pares social-browser catalogo-rutas catalogo lector; do
   node "supabase/tests/$t.cjs"
