@@ -3,6 +3,7 @@ const {setup,db,q,login,rpc,id}=require('./social.cjs');
 const assert=require('node:assert/strict');
 async function test(){
  await setup();
+ if(process.argv[2]==="--biblioteca") await q(require("fs").readFileSync("supabase/migrations/20261218100000_fanfic_biblioteca.sql","utf8"));
  const scalar=async(sql,args)=>(await q('select '+sql+' r',args)).rows[0].r;
  await login(2);
  const ficha={idioma:'Español',formato:'Serie',estado:'en_curso',edad:'16+',canon:'Fiel',
@@ -33,6 +34,6 @@ async function test(){
  await login(3);
  assert.equal((await q('select from notificaciones where ff_historia=$1',[h])).rowCount,0);
  await assert.rejects(rpc('resumen',h,c),/Acceso/);
- console.log('Esquema acumulativo 1–7 OK');
+ console.log(process.argv[2]==='--biblioteca'?'Regresión 1–7 sobre esquema 8 OK':'Esquema acumulativo 1–7 OK');
 }
 test().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{await q('rollback');await db.end()});
