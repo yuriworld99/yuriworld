@@ -92,7 +92,7 @@
       const { count } = await supabaseClient
         .from("denuncias")
         .select("id", { count: "exact", head: true })
-        .not("tipo","in","(fanfic_historia,fanfic_capitulo)")
+        .not("tipo","in","(fanfic_historia,fanfic_capitulo,fanfic_comentario,fanfic_resena)")
         .eq("estado", nombre);
       document.getElementById("conteo-" + nombre).textContent = count || 0;
     }
@@ -287,7 +287,7 @@
     const { data: denuncias, error } = await supabaseClient
       .from("denuncias")
       .select("id, tipo, objeto_id, motivo, detalle, estado, created_at, denunciante_id")
-      .not("tipo","in","(fanfic_historia,fanfic_capitulo)")
+      .not("tipo","in","(fanfic_historia,fanfic_capitulo,fanfic_comentario,fanfic_resena)")
       .eq("estado", estadoActual)
       .order("created_at", { ascending: false })
       .limit(50);

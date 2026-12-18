@@ -330,6 +330,7 @@
     const secciones = {
       revision: "Solicitudes",
       denuncias: "Denuncias",
+      social: "Denuncias sociales",
       escritores: "Escritores",
       cola: "Programadas",
       registro: "Historial",
@@ -383,6 +384,8 @@
       lista.replaceChildren();
       pie.replaceChildren();
       msg.textContent = "Consultando…";
+      filtros.hidden=sec==="social";
+      if(sec==="social"){msg.textContent="";fanficSocial(lista);return;}
       const f = dia.value ? new Date(dia.value + "T00:00") : null,
         g = f && new Date(f);
       if (g) g.setDate(g.getDate() + 1);

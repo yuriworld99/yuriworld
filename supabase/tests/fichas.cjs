@@ -159,7 +159,8 @@ async function check(browser,n,width){
     await page.locator('article').first().getByText('Eliminar borrador').click();
     await page.waitForFunction(()=>document.querySelectorAll('article').length===1);
     await click('Agregar capítulo');await save('Primer acto','Texto GL');
-    await click('Enviar a revisión');await click('Aprobar primera historia');await page.locator("article .sello").filter({hasText:"Publicada"}).waitFor();
+    await click('Enviar a revisión');await click('Confirmar · Enviar a revisión');
+    await click('Aprobar primera historia');await click('Confirmar · Aprobar primera historia');await page.locator("article .sello").filter({hasText:"Publicada"}).waitFor();
     assert.equal(await page.locator('article').getByText('Eliminar borrador').count(),0);
     console.log('Fichas, imágenes, filtros, navegación, temas, aprobación y 24 vistas OK');
     await click('Nueva historia');

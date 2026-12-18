@@ -94,6 +94,14 @@ function iniciarCatalogo(id, el, fichas, cargarEditor, cerrarEditor, lector) {
       const h=r.obras[clave];
       if(!h){contenido.textContent="Esta historia ya no está disponible.";return;}
       fichas.ver(h.titulo,h.sinopsis,datos(h),h.portada_webp,h.autor);
+      const social=el(contenido,"details","");
+      social.className="ff7-ficha";
+      el(social,"summary","Reseñas y seguimiento");
+      social.ontoggle=()=>{if(social.open&&social.childElementCount===1)fanficSocial(social,clave);};
+      const hilo=el(contenido,"details","");
+      hilo.className="ff7-ficha ff7-comentarios";
+      el(hilo,"summary","Comentarios de la historia");
+      hilo.ontoggle=()=>{if(hilo.open&&hilo.childElementCount===1)fanficSocial(hilo,clave,null,true);};
       el(contenido,"h3","Capítulos publicados · "+h.cantidad);
       lector.indice(contenido,clave,r);
       paginas(contenido,pagina,h.cantidad>(pagina+1)*30,x=>abrir(clave,x));
@@ -145,6 +153,8 @@ function iniciarCatalogo(id, el, fichas, cargarEditor, cerrarEditor, lector) {
     }
     alternar();
     buscar(params);
+    const ficha=params.ficha;delete params.ficha;
+    if(ficha&&/^[a-f0-9-]{36}$/.test(ficha))abrir(ficha);
     const msg=el(raiz,"p","Cargando historias…");
     msg.role="status";
     try{
