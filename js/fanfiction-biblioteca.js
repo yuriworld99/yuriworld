@@ -9,7 +9,7 @@ function iniciarBiblioteca(el,usuario,cerrarSesion){
   const uuid=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
   const leer=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}};
   function keys(pref){try{return Object.keys(localStorage).filter(k=>k.startsWith(pref))}catch{return []}}
-  function borrar(k){try{localStorage.removeItem(k)}catch{}}
+  function borrar(k){try{localStorage.removeItem(k);return true}catch{return false}}
   async function rpc(nombre,args){
     if(fin)throw Error();
     const {data,error}=await supabaseClient.rpc(nombre,args);
@@ -48,19 +48,26 @@ function iniciarBiblioteca(el,usuario,cerrarSesion){
   const detalle=(p,t)=>{const d=el(p,"details","");el(d,"summary",t);return d};
   const conflicto=e=>e.message?.includes("desactualizada");
   function limpiar(h,c,soloHistorial=false){
-    if(!soloHistorial){
-      lector?.limpiar(h,c);
-      for(const key of keys(local)){
+    if(soloHistorial)return true;
+    lector?.limpiar(h,c);
+    try{
+      const claves=Object.keys(localStorage);
+      for(const key of claves){
+        if(key.startsWith(pend)&&(!h||key.startsWith(pend+h+".")&&(!c||key.endsWith(c))))localStorage.removeItem(key);
+      }
+      for(const key of claves){
+        if(!key.startsWith(local))continue;
         const historia=key.slice(local.length);
         if(!uuid.test(historia)||(h&&h!==historia))continue;
-        if(!c)borrar(key);
+        if(!c)localStorage.removeItem(key);
         else{
-          const datos=leer(key)||{};delete datos[c];if(datos.ultimo===c)delete datos.ultimo;
+          const datos=JSON.parse(localStorage.getItem(key))||{};
+          delete datos[c];if(datos.ultimo===c)delete datos.ultimo;
           localStorage.setItem(key,JSON.stringify(datos));
         }
       }
-      for(const key of keys(pend))if(!h||key.startsWith(pend+h+".")&&(!c||key.endsWith(c)))borrar(key);
-    }
+      return true;
+    }catch{return false}
   }
   // Cada panel conserva su propia instantánea. Las escrituras no comparten una versión mutable.
   function panel(raiz,abrir,historia){
@@ -91,9 +98,9 @@ function iniciarBiblioteca(el,usuario,cerrarSesion){
       cuerpo.inert=true;aviso.textContent="Guardando…";
       try{
         await rpc(tipo,{p_version:version,...args});
-        despues?.();
+        const localOK=despues?.()!==false;
         if(historia)refrescar?.();
-        await cargar("Cambio guardado.");
+        await cargar(localOK?"Cambio guardado.":"Cambio guardado en la cuenta. No se pudo completar la limpieza local.");
       }catch(e){
         if(conflicto(e)){
           seleccion=null;
@@ -181,7 +188,7 @@ function iniciarBiblioteca(el,usuario,cerrarSesion){
         boton(p,hist?"Vaciar historial":"Vaciar progreso",()=>confirm(hist?"¿Eliminar todas las visitas? Se conserva el progreso.":"¿Borrar todo el progreso remoto y de esta cuenta en este dispositivo? Se conservan historial y preferencias.")&&
           cambiar(P,{p_accion:hist?"vaciar_historial":"vaciar_progreso"},()=>limpiar(null,null,hist)));
       }
-      boton(cuerpo,"Borrar solo progreso local",()=>{if(confirm("¿Eliminar posiciones y cambios pendientes de esta cuenta en este dispositivo?")){limpiar();aviso.textContent="Progreso local eliminado."}});
+      boton(cuerpo,"Borrar solo progreso local",()=>{if(confirm("¿Eliminar posiciones y cambios pendientes de esta cuenta en este dispositivo?")){aviso.textContent=limpiar()?"Progreso local eliminado.":"No se pudo completar la limpieza local."}});
       if(datos.sincronizar){
         const d=detalle(cuerpo,"Importar progreso local");
         el(d,"p","Elegí las marcas que querés importar. No se reemplazan las marcas remotas. Revisá antes los capítulos que pudieron cambiar.");
@@ -267,6 +274,7 @@ function iniciarBiblioteca(el,usuario,cerrarSesion){
     const key=pend+h+"."+c, ids={p_historia:h,p_capitulo:c};
     const aviso=caja(barra,"ff8-aviso");
     aviso.role="status";
+    let epoca=0,soloMemoria=false;
     let base,actual,temporizador,ocupado=false,pausa=true,salio=false,ultimo=0;
     const firma=x=>JSON.stringify([x?.revision,x?.posicion,x?.completado]);
     const pendiente=()=>{
@@ -275,7 +283,8 @@ function iniciarBiblioteca(el,usuario,cerrarSesion){
     };
     function informar(t,accion,fn){
       aviso.textContent=t;
-      if(accion)boton(aviso,accion,fn);
+      const ticket=epoca;
+      if(accion)boton(aviso,accion,()=>{if(ticket===epoca&&!salio&&!fin)return fn()});
     }
     function tomar(r){
       const x=r.items[0];
@@ -284,10 +293,11 @@ function iniciarBiblioteca(el,usuario,cerrarSesion){
     }
     async function revisar(inicio=false){
       if(ocupado||fin)return;
+      const ticket=epoca;
       pausa=ocupado=true;
       try{
         const r=await consulta({p_vista:"capitulos",...ids});
-        if(salio||fin)return;
+        if(ticket!==epoca||salio||fin)return;
         const x=r.items[0],p=actual||pendiente();
         base=r;
         if(!x){actual=null;informar("Capítulo no disponible.");return}
@@ -300,7 +310,7 @@ function iniciarBiblioteca(el,usuario,cerrarSesion){
         if(inicio&&r.historial){
           r.version=Number(await rpc(P,{...ids,p_version:r.version,p_accion:"visitar"}));
         }
-        if(salio||fin)return;
+        if(ticket!==epoca||salio||fin)return;
         if(!r.sincronizar){actual=null;informar(p?"Sincronización desactivada. Marca pendiente local.":"");return}
         if(p){
           actual=null;
@@ -332,15 +342,16 @@ function iniciarBiblioteca(el,usuario,cerrarSesion){
           return;
         }
         pausa=false;informar("");
-      }catch{informar("Sin sincronizar.","Revisar conexión",()=>revisar())}
+      }catch{if(ticket===epoca)informar("Sin sincronizar.","Revisar conexión",()=>revisar())}
       finally{ocupado=false}
     }
     async function enviar(){
       if(!actual||pausa||ocupado||fin)return;
-      ocupado=true;const p=actual;
+      ocupado=true;const p=actual,ticket=epoca;
       try{
         const v=await rpc(P,{...ids,p_version:base.version,p_accion:p.manual?"manual":"guardar",
           p_revision:p.revision,p_posicion:p.pos,p_completado:p.manual?p.leido:null});
+        if(ticket!==epoca)return;
         base.version=Number(v);const x=base.items[0];x.posicion=p.pos;if(p.manual)x.completado=p.leido;
         ultimo=Date.now();
         if(actual===p){
@@ -348,9 +359,10 @@ function iniciarBiblioteca(el,usuario,cerrarSesion){
           informar("");
         }
       }catch(e){
+        if(ticket!==epoca)return;
         pausa=true;
         if(conflicto(e)){ocupado=false;return revisar()}
-        informar("Guardado local pendiente.","Revisar conexión",()=>revisar());
+        informar(soloMemoria?"Solo en memoria. No cierres esta pestaña.":"Guardado local pendiente.","Revisar conexión",()=>revisar());
       }finally{ocupado=false}
       if(actual&&!pausa)programar();
     }
@@ -364,11 +376,14 @@ function iniciarBiblioteca(el,usuario,cerrarSesion){
       const x=base.items[0];
       actual={pos:Math.round(Math.min(1,Math.max(0,m.pos||0))*10000),leido:!!m.leido,
         manual:manual||!!actual?.manual,version:base.version,revision:x.revision,base:firma(x),nonce:crypto.randomUUID()};
-      try{localStorage.setItem(key,JSON.stringify(actual))}catch{informar("Almacenamiento local no disponible.")}
+      try{localStorage.setItem(key,JSON.stringify(actual));soloMemoria=false}catch{soloMemoria=true;informar("Almacenamiento local no disponible.")}
       programar();
     }
     revisar(true);
-    return {guardar,salir(){salio=true;clearTimeout(temporizador);enviar()},cancelar(){clearTimeout(temporizador);actual=null;pausa=true;borrar(key)}};
+    return {guardar,salir(){salio=true;clearTimeout(temporizador);enviar()},cancelar(){
+      epoca++;clearTimeout(temporizador);actual=null;pausa=true;
+      informar(borrar(key)?"":"No se pudo completar la limpieza local.");
+    }};
   }
   return {conectar,registrar:l=>lector=l,mostrar:(r,a)=>panel(r,a),
     ficha(p,h){

@@ -84,6 +84,45 @@ async function run(){
  await esperar(async()=>await valor()===false);
  A.offline(true);await click(a,'Marcar como leído');await ver(a,'Revisar conexión');A.offline(false);
  await a.reload();await click(a,'Enviar pendiente');await esperar(async()=>await valor()===true);
+ // No conservar acciones de reenvío después de reiniciar desde Ajustes.
+ const C=await sesion(),z=C.page;
+ await cap(z);
+ C.offline(true);await click(z,'Marcar como no leído');await ver(z,'Revisar conexión');C.offline(false);
+ await z.reload();await ver(z,'Enviar pendiente');
+ await click(z,'Ajustes');await click(z,'Reiniciar progreso de esta historia');
+ const envioAntiguo=await btn(z,'Enviar pendiente').isVisible();
+ console.log('Reenvío antiguo visible después del reinicio',envioAntiguo);
+ assert.equal(await valor(),true);
+ await priv(z);
+ await z.evaluate(()=>Object.defineProperty(window,'localStorage',{configurable:true,get(){throw new DOMException('bloqueado','SecurityError')}}));
+ await click(z,'Borrar solo progreso local');
+ const falsoOK=await z.getByText('Progreso local eliminado.',{exact:true}).isVisible();
+ console.log('Éxito incorrecto con almacenamiento bloqueado',falsoOK);
+ assert.deepEqual([envioAntiguo,falsoOK],[false,false]);
+ await ver(z,'No se pudo completar la limpieza local.');
+ await z.reload();await cap(z);
+ await z.evaluate(()=>{
+  const set=Storage.prototype.setItem;
+  Storage.prototype.setItem=function(k,v){
+   if(k.startsWith('yw.ff'))throw new DOMException('lleno','QuotaExceededError');
+   return set.call(this,k,v);
+  };
+ });
+ C.offline(true);await click(z,'Marcar como no leído');await ver(z,'Revisar conexión');C.offline(false);
+ assert.match(await z.locator('.ff8-aviso').innerText(),/Solo en memoria/);
+ await click(z,'Revisar conexión');await click(z,'Usar cuenta');
+ assert.equal(await valor(),true);
+ // Dos cambios de posición cercanos solo deben generar una escritura automática.
+ let escrituras=0;
+ z.on('request',r=>{if(r.url().endsWith('fanfic_progreso_gestionar')&&r.postDataJSON()?.p_accion==='guardar')escrituras++});
+ for(const pos of [.3,.6,.8]){
+  await z.locator('.ff6-scroll').evaluate((e,n)=>e.scrollTop=n*(e.scrollHeight-e.clientHeight),pos);
+  await z.waitForTimeout(550);
+ }
+ assert.equal(escrituras,1);
+ console.log('3 posiciones, escrituras automáticas',escrituras);
+ await z.close();
+ console.log('Reinicio, almacenamiento bloqueado y cuota agotada OK');
  await q("update fanfic_capitulos set updated_at=updated_at+interval '1 minute' where id=$1",[c]);
  await cap(b);await ver(b,'Empezar de nuevo');
  await priv(b);await guardar(b,'Vaciar progreso');
@@ -127,6 +166,30 @@ async function run(){
  await a.getByRole('textbox',{name:'Buscar por título'}).focus();await a.keyboard.press('Tab');
  assert(await a.getByLabel('Estado',{exact:true}).first().evaluate(e=>document.activeElement===e));
  A.offline(true);await click(a,'Buscar');await ver(a,'Reintentar');A.offline(false);await click(a,'Reintentar');await ver(a,'Página 1');
+ // Prueba de cambio de identidad ficticia en el mismo almacenamiento y origen.
+ const D=await sesion(1),w=D.page;
+ await ir(w);await ver(w,'No hay resultados en esta sección.');
+ await seccion(w,'colecciones');
+ await w.getByText('Crear colección',{exact:true}).click();
+ const literal="<b>Prueba</b> ' &";
+ await w.getByLabel('Nombre',{exact:true}).first().fill(literal);
+ await guardar(w,'Crear');await ver(w,literal);
+ assert.equal(await w.locator('.ff8 h3 b').count(),0);
+ await w.evaluate(session=>{
+  localStorage.setItem('yw.ff6.'+session.user.id+'.preferencias','{"letra":24}');
+  localStorage.setItem('sb-localtest-auth-token',JSON.stringify(session));
+ },A.sessionData);
+ await w.reload();await seccion(w,'colecciones');await ver(w,'Olas');
+ assert.equal(await w.getByText(literal).count(),0);
+ await w.evaluate(h=>{
+  localStorage.setItem('yw.ff6.00000000-0000-0000-0000-000000000001.'+h,'{}');
+  localStorage.setItem('yw.ff6.00000000-0000-0000-0000-000000000002.'+h,'{}');
+ },h);
+ await seccion(w,'privacidad');await click(w,'Borrar solo progreso local');await ver(w,'Progreso local eliminado.');
+ assert.deepEqual(await w.evaluate(h=>[localStorage.getItem('yw.ff6.00000000-0000-0000-0000-000000000001.'+h),
+ localStorage.getItem('yw.ff6.00000000-0000-0000-0000-000000000002.'+h),
+ localStorage.getItem('yw.ff6.00000000-0000-0000-0000-000000000002.preferencias')],h),['{}',null,'{"letra":24}']);
+ console.log('Texto literal y cambio de cuenta con limpieza selectiva OK');
  assert.deepEqual(errores,[]);console.log('Paginación, teclado, recuperación y 8 capturas OK');
  }finally{await browser.close()}
 }
