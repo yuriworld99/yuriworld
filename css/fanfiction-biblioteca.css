@@ -1,0 +1,27 @@
+.ff8 {display:grid;gap:16px;min-width:0;overflow-wrap:anywhere}
+.ff8>* ,.ff8 .fila>* {min-width:0;max-width:100%;box-sizing:border-box}
+.ff8 .fila {gap:8px;display:flex;flex-wrap:wrap;align-items:center}
+.ff8 .ff8-grid {display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.ff8 .ff8-card {display:flex;flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:12px;margin:0;padding:18px;background:var(--superficie);border:1px solid var(--borde-medio);border-radius:18px}
+.ff8 .ff8-card h3 {margin:0;font-size:1.13rem}
+.ff8 p,.ff8 label {margin:0}
+.ff8 .ff8-controls {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:12px;align-items:end}
+.ff8 progress {width:100%;height:9px;accent-color:var(--violeta-texto)}
+.ff8 .bib-btn {display:inline-flex;justify-content:center;align-items:center;min-height:44px;text-decoration:none;white-space:normal}
+.ff8 .ff8-card>.fila:last-child {margin-top:auto}
+.ff8 :is(summary,button,a,select,input):focus-visible,#rutasFF a:focus-visible {outline:3px solid var(--violeta-texto);outline-offset:2px}
+.ff8 [aria-pressed=true] {background:var(--fondo-suave);border-color:var(--violeta-texto)}
+.ff8 small,.ff8 [role=status] {color:var(--texto-suave)}
+.ff8 [role=status]:empty {display:none}
+.ff8 details {min-width:0}
+.ff8 input,.ff8 select {min-height:44px;max-width:100%;box-sizing:border-box}
+.ff8 .ff8-num {font-variant-numeric:tabular-nums;color:var(--violeta-texto);font-weight:700}
+.ff8 details[open] > summary {margin-bottom:8px}
+#lector .ff8-aviso {font-size:.85rem;max-width:100%;white-space:normal}
+@media(max-width:520px){#rutasFF {gap:6px}#rutasFF .bib-btn{padding:10px 7px;flex:1;font-size:.84rem;text-align:center}.ff8 .ff8-card{padding:14px}}
+.ff8 {scroll-margin-top:150px}
+.ff8-aviso:empty {display:none}
+@media(max-width:520px){
+  .ff8 .ff8-controls {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ff8 .ff8-controls>:first-child,.ff8 .ff8-controls details[open]{grid-column:1/-1}
+}

@@ -1,5 +1,5 @@
 // La URL identifica el capítulo. Solo la RPC decide si puede mostrarse.
-function iniciarLector(id, el, usuario, leer, cerrarSesion) {
+function iniciarLector(id, el, usuario, leer, cerrarSesion, biblioteca) {
   const dialogo=id("lector"), prefijo="yw.ff6."+usuario+".";
   const uuid=/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
   const opciones={
@@ -16,6 +16,10 @@ function iniciarLector(id, el, usuario, leer, cerrarSesion) {
   const config={...base};
   let activo,turno=0,fin=false,temporal=false;
   const memoria=new Map();
+  biblioteca?.registrar({limpiar(h,c){
+    for(const k of memoria.keys())if(uuid.test(k)&&(!h||k===h))memoria.delete(k);
+    activo?.limpiar(h,c);
+  }});
   function obtener(k){
     try{return memoria.get(k)??JSON.parse(localStorage.getItem(prefijo+k))??{};}
     catch{return {};}
@@ -128,6 +132,7 @@ function iniciarLector(id, el, usuario, leer, cerrarSesion) {
   function mostrar(h,c,r,abrir,n){
     const cap=r.capitulo, progreso={...obtener(h)};
     const marca={...progreso[c]};
+    let sync,cambio=false;
     let timer,posicionRestaurada=null,reiniciado=false;
     const barra=bloque(dialogo,"ff6-barra","nav");
     barra.setAttribute("aria-label","Lectura");
@@ -161,7 +166,7 @@ function iniciarLector(id, el, usuario, leer, cerrarSesion) {
       marca.manual=!marca.leido;
       reiniciado=false;
       actualizar();
-      guardarPosicion();
+      guardarPosicion(true);
     });
     const acciones=bloque(dialogo,"ff6-barra ff6-acciones");
     if(cap.anterior)enlace(acciones,h,cap.anterior,"← Anterior").className="bib-btn";
@@ -174,13 +179,15 @@ function iniciarLector(id, el, usuario, leer, cerrarSesion) {
       porcentaje.textContent=Math.round(medidor.value*100)+" %";
       marcar.textContent=marca.leido?"Marcar como no leído":"Marcar como leído";
     }
-    function guardarPosicion(){
+    function guardarPosicion(manual=false){
       clearTimeout(timer);
       if(reiniciado)return;
       if(posicionRestaurada!==zona.scrollTop)marca.pos=max()?zona.scrollTop/max():0;
       progreso[c]=marca;
       progreso.ultimo=c;
       guardar(h,progreso);
+      if(manual===true||cambio)sync?.guardar(marca,manual===true);
+      cambio=false;
     }
     function restaurar(pos){
       zona.scrollTop=max()*Math.min(1,Math.max(0,Number(pos)||0));
@@ -190,6 +197,7 @@ function iniciarLector(id, el, usuario, leer, cerrarSesion) {
     zona.onscroll=()=>{
       // Ignorar solo el desplazamiento que produjo la restauración.
       if(zona.scrollTop===posicionRestaurada)return;
+      cambio=true;
       posicionRestaurada=null;
       reiniciado=false;
       if(zona.scrollTop>0&&zona.scrollTop>=max()-2&&!marca.manual)marca.leido=true;
@@ -226,12 +234,13 @@ function iniciarLector(id, el, usuario, leer, cerrarSesion) {
         clearTimeout(timer);
         for(const k of Object.keys(progreso))delete progreso[k];
         for(const k of Object.keys(marca))delete marca[k];
+        sync?.cancelar();
         guardar(h,{});
         reiniciado=true;
         ocultar();
         restaurar(0);
       });
-      el(panel,"small",temporal?"Almacenamiento no disponible. Progreso temporal.":"Preferencias y progreso solo en este dispositivo.");
+      el(panel,"small",temporal?"Almacenamiento no disponible. Progreso temporal.":"Preferencias locales. Configurá la sincronización en Mi biblioteca · Privacidad.");
     }
     let solicitud=0;
     const cache=new Map([[r.pagina,r]]);
@@ -313,9 +322,18 @@ function iniciarLector(id, el, usuario, leer, cerrarSesion) {
       boton(dialogo,"Volver al catálogo",volver);
     }
     document.addEventListener("visibilitychange",comprobar);
-    activo={guardarPosicion,salir(){
+    activo={guardarPosicion,limpiar(hh,cc){
+      if(hh&&hh!==h)return;
+      if(cc)delete progreso[cc];else for(const k of Object.keys(progreso))delete progreso[k];
+      if(!cc||cc===c){
+        sync?.cancelar();reiniciado=true;clearTimeout(timer);
+        for(const k of Object.keys(marca))delete marca[k];
+        restaurar(0);
+      }
+    },salir(){
       document.removeEventListener("visibilitychange",comprobar);
       guardarPosicion();
+      sync?.salir();
       dialogo.onkeydown=null;
       dialogo.classList.remove("ff6-solo");
       zona.onscroll=null;
@@ -323,6 +341,11 @@ function iniciarLector(id, el, usuario, leer, cerrarSesion) {
     zona.focus({preventScroll:true});
     restaurar(marca.pos);
     guardarPosicion();
+    sync=biblioteca?.conectar(h,c,barra,(pos,leido)=>{
+      if(turno!==n)return;
+      reiniciado=false;marca.pos=pos;marca.leido=leido;marca.manual=!leido;cambio=false;
+      restaurar(pos);guardarPosicion();
+    },()=>({...marca}));
     for(const img of cuerpo.querySelectorAll("img")){
       if(!img.complete)img.onload=()=>{if(turno===n&&!zona.scrollTop)restaurar(marca.pos);};
     }

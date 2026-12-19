@@ -4,6 +4,8 @@ const {chromium}=require('playwright'),entorno=require('./navegador-local.cjs');
 const assert=require('node:assert/strict');
 async function run(){
  await setup();
+ // El enlace desde notificaciones abre el lector actual, que consulta la etapa 8.
+ await q(require("fs").readFileSync("supabase/migrations/20261218100000_fanfic_biblioteca.sql","utf8"));
  await q(`
  alter table profiles add avatar_url text,add publicacion_fijada uuid,add descripcion text;grant select on bloqueos to authenticated;
  insert into notificaciones(destinatario_id,actor_id,tipo) values ('${id(1)}','${id(2)}','seguidor');

@@ -32,3 +32,17 @@ Pendientes de otras fases: interfaz, consentimiento real, persistencia entre dis
 ## Incidencia prioritaria independiente · biblioteca general
 
 La inspección de fase A informó TRUNCATE efectivo para anon y authenticated sobre public.biblioteca. RLS no controla TRUNCATE. El privilegio SQL no prueba que exista una ruta HTTP explotable. No se ha intentado ejecutarlo. Revisar herencias, PUBLIC, privilegios por defecto, funciones privilegiadas, API expuesta y dependencias. Bajo autorización separada revocar únicamente TRUNCATE en esa tabla a los roles concedentes necesarios. Verificar has_table_privilege antes y después y probar lectura, alta, cambio de estado, retiro propio y denegación de operaciones ajenas en una copia aislada. Revisar por separado la lectura general abierta. Ninguna corrección incluida aquí.
+
+## Fase C · Interfaz privada y pruebas aisladas
+
+La interfaz vive en fanfiction.html#biblioteca. La ficha usa un panel bajo demanda. No se consulta la biblioteca al abrir Descubrir. El lector consulta una marca al entrar en un capítulo autorizado para conocer las preferencias de la cuenta. Solo envía visitas si hay consentimiento. El progreso local de etapa 6 conserva su temporización. Con sincronización habilitada, los envíos automáticos se agrupan a intervalos de 60 s tras el primero, con excepciones para decisiones manuales y salida del capítulo. Cerrar el navegador no garantiza completar una petición.
+
+La versión sigue siendo global por lector. Los formularios vuelven a consultar ante conflicto y requieren una nueva decisión. El lector compara revisión, posición y marca de completado con la instantánea anterior. Si solo cambiaron otros datos ofrece enviar el pendiente. Si cambió el mismo capítulo permite elegir qué marca conservar. Nunca selecciona el máximo. Un cambio de generación de progreso posterior al guardado invalida conservadoramente la cola, incluso si se limpió otro capítulo. El historial no tiene cola de reenvío. La marca de progreso pendiente se guarda por usuario, historia y capítulo en localStorage. El bloqueo del almacenamiento local impide garantizar persistencia tras recargar. Los cambios de formularios no se reenvían automáticamente. Cada importación local requiere consentimiento y comprobación remota de pertenencia y revisión.
+
+Con las dependencias de fanfic-biblioteca.yml, desde la raíz y en serie (PostgREST usa el puerto local 3456):
+
+    bash supabase/tests/social-local.sh --ui8
+    bash supabase/tests/social-local.sh
+    bash supabase/tests/social-local.sh --biblioteca
+
+La primera orden prueba Chromium con dos contextos independientes del mismo lector y un tercero sin autorización, SDK local, JWT efímeros, PostgREST de bucle local y PostgreSQL descartable. Se esperan rechazos P0001 de versiones obsoletas. Los errores de red se inducen en Playwright. Las capturas de 360, 390, 430 y 1280 px en ambos temas se guardan en capturas-biblioteca y como artefacto durante siete días. Los ensayos históricos de lector y social usan una respuesta sin sincronización para la consulta nueva. La integración de las cuatro RPC se comprueba por separado contra el esquema acumulativo. No certifica sesiones reales, instalación remota, condiciones de red móvil reales ni accesibilidad integral.

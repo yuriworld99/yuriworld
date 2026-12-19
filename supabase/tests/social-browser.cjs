@@ -16,6 +16,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
  page.on('dialog',d=>d.accept());
  await page.exposeFunction('consultaLocal',async(k,a={})=>{
   calls.push(k);
+  if(k==='fanfic_biblioteca_consultar')return {items:[{}],sincronizar:false,historial:false};
   if(k==='es_administrador')return true;
   if(k==='fanfic_social')return rpc(a.accion,a.h,a.c,a.objeto,a.valor,a.numero,a.revision,a.pagina);
   if(k==='fanfic_catalogo')return (await q('select fanfic_catalogo($1) r',[a.p])).rows[0].r;
