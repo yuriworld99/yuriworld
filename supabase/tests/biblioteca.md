@@ -46,3 +46,61 @@ Con las dependencias de fanfic-biblioteca.yml, desde la raíz y en serie (PostgR
     bash supabase/tests/social-local.sh --biblioteca
 
 La primera orden prueba Chromium con dos contextos independientes del mismo lector y un tercero sin autorización, SDK local, JWT efímeros, PostgREST de bucle local y PostgreSQL descartable. Se esperan rechazos P0001 de versiones obsoletas. Los errores de red se inducen en Playwright. Las capturas de 360, 390, 430 y 1280 px en ambos temas se guardan en capturas-biblioteca y como artefacto durante siete días. Los ensayos históricos de lector y social usan una respuesta sin sincronización para la consulta nueva. La integración de las cuatro RPC se comprueba por separado contra el esquema acumulativo. No certifica sesiones reales, instalación remota, condiciones de red móvil reales ni accesibilidad integral.
+
+## D.1 · Matriz de validación independiente
+
+Numeración adoptada en D.1 sobre la reconstrucción de D. No se ha establecido equivalencia con la numeración histórica de A.
+PG corresponde a biblioteca.cjs, UI a biblioteca-ui.cjs, AC a social-acumulativo.cjs y LAB a ensayos locales independientes. Identidades y datos ficticios.
+
+|Caso|Cobertura|Evidencia|
+|---|---|---|
+|B01|Administradores autorizados|PG, UI|
+|B02|Anon rechazado|PG|
+|B03|Usuario común rechazado|PG, UI|
+|B04|Dos administradores aislados|PG, UI|
+|B05|RLS en cinco tablas|PG|
+|B06|Sin permisos de tabla incluido TRUNCATE|PG, LAB|
+|B07|Auxiliares privados|PG|
+|B08|Guardar desde ficha|UI|
+|B09|Retirar y quitar pertenencias|PG, UI|
+|B10|Duplicados|PG|
+|B11|Favorita|UI|
+|B12|Leer más tarde|UI|
+|B13|Cinco estados|UI|
+|B14|Retirar conserva seguimiento|PG|
+|B15|Título normalizado|PG, UI|
+|B16|Género y etiqueta|PG|
+|B17|Combinaciones de filtros y orden|PG combinaciones|
+|B18|20 por página y desempate|PG, UI|
+|B19|Crear colección|UI|
+|B20|Editar colección|UI|
+|B21|Eliminar colección|PG, UI|
+|B22|Agregar y quitar obra|UI|
+|B23|Orden de colecciones|PG, UI|
+|B24|Orden dentro de una colección|PG, UI|
+|B25|50 colecciones, 500 obras y concurrencia|PG carga y limite|
+|B26|Restaurar posición|UI|
+|B27|Decisión manual|PG, UI|
+|B28|Importación voluntaria|PG, UI|
+|B29|Sincronización desactivada|PG, UI|
+|B30|Historial desactivado|PG|
+|B31|Visita voluntaria|UI|
+|B32|Borrar visita|UI|
+|B33|Vaciar historial|PG, UI|
+|B34|Borrar progreso independientemente|PG|
+|B35|Conflictos simultáneos|PG, UI|
+|B36|Conflictos independientes|UI|
+|B37|Limpieza concurrente|PG, UI|
+|B38|Pérdida de red y recarga|UI|
+|B39|Cuota y almacenamiento bloqueado|UI|
+|B40|Cambio de cuenta, cierre y privacidad|UI|
+|B41|Visibilidad, bloqueos y moderación|PG, UI, LAB|
+|B42|Instalación y recuperación descartables|AC, PG, LAB|
+
+B17 cubre seis vistas por cuatro órdenes, más la colección por cinco órdenes. Se cruzan con seis opciones de estado y la presencia o ausencia de búsqueda, género y etiqueta. Se comprueba la secuencia completa de UUID con datos deterministas. El dominio de texto libre se representa mediante valores de prueba.
+
+B25 hace competir dos conexiones por el puesto 500. Tras rechazar la versión desactualizada intenta agregar la obra 501 con versión vigente. Comprueba rollback de la versión y repetición de una pertenencia existente.
+
+Para prolongar la prueba de Chromium ejecutar FF8_CICLOS=200 bash supabase/tests/social-local.sh --ui8. El heap se mide tras recolección de basura. Los umbrales son de regresión local y no garantizan estabilidad indefinida. La CI registra SHA-256 para cada PNG y conserva las capturas siete días.
+
+B42 cubre en PostgreSQL descartable los fallos durante DDL, recuperación sin datos nuevos y reinstalación. El laboratorio adicional con CLI 3.6.0 ejercitó DDL, permisos, registro, confirmación diferida y límites de tiempo, sin acreditar la atomicidad de Management API. La instalación real, el acceso real, la recuperación del proveedor y el tráfico real quedan fuera de esta matriz.

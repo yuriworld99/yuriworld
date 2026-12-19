@@ -154,7 +154,7 @@ async function run(){
  assert.equal(await scalar('select count(*)::int r from fanfic_coleccion_historias'),0);
  console.log('Aislamiento, bloqueos, moderación, retirada, lector, catálogo y seguimiento OK');
  await fail(q("insert into fanfic_progreso(usuario_id,capitulo_id,historia_id,ultima_visita,version) values($1,$2,$3,now(),1)",[id(1),c,id(99)]),{code:'23503'});
- await carga();
+ await combinaciones();await carga();await limite();
 }
 run().catch(e=>{console.error(e,e.where);process.exitCode=1}).finally(()=>Promise.all([db.end(),otro.end()]));
 
@@ -224,4 +224,79 @@ async function carga(){
  'select historia_id from fanfic_coleccion_historias where usuario_id=$1 and coleccion_id=$2 order by orden limit 20']){
   console.log((await q('explain(analyze,buffers) '+s,s.includes('$2')?[id(101),col]:[id(101)])).rows.map(r=>r['QUERY PLAN']).join('\n'));
  }
+}
+// B17: producto de los filtros de la interfaz, con un oráculo independiente.
+async function combinaciones(){
+ await q('begin');
+ try{
+  const estados=['pendiente','en_curso','completada','pausada','abandonada'];
+  const obras=Array.from({length:18},(_,i)=>({
+   i,id:'00000000-0000-0000-0000-000000000'+(300+i),estado:estados[i%5],
+   titulo:(i%3?'Luna ':'Sol ')+(99-i),fecha:i,lectura:(i*7)%19,
+   actualizacion:(i*5)%19,manual:18-i,co:i!==0,fav:i%2===0,tarde:i%3===0,
+   romance:i%4!==0,yuri:i%5!==0,seguida:i%3!==1,completa:i%4===2
+  }));
+  const u=id(1),col=id(998);
+  await q("insert into fanfic_colecciones(usuario_id,id,nombre,orden,version) values($1,$2,'B17',1,1)",[u,col]);
+  for(const x of obras){
+   await q(`insert into fanfic_historias(id,autor_id,titulo,visibilidad,ficha,etiquetas,updated_at)
+    values($1,$2,$3,'publicada',jsonb_build_object('derivada',true,'generos',$4::text),array[$5::text],to_timestamp($6))`,
+    [x.id,u,x.titulo,x.romance?'Drama, Romance':'Drama',x.yuri?'Yuri':'GL',x.actualizacion]);
+   const cap=await scalar("insert into fanfic_capitulos(historia_id,titulo,orden,contenido,estado,publicado_el) values($1,'Capítulo',1,'Prueba','publicado',to_timestamp(0)) returning id r",[x.id]);
+   await q('insert into fanfic_biblioteca(usuario_id,historia_id,estado,favorita,leer_mas_tarde,incorporada_el,version) values($1,$2,$3,$4,$5,to_timestamp($6),1)',[u,x.id,x.estado,x.fav,x.tarde,x.i]);
+   if(x.co)await q('insert into fanfic_coleccion_historias values($1,$2,$3,$4)',[u,col,x.id,x.manual]);
+   if(x.seguida)await q('insert into fanfic_seguimientos_historias(usuario_id,historia_id) values($1,$2)',[u,x.id]);
+   await q('insert into fanfic_progreso(usuario_id,historia_id,capitulo_id,posicion,completado,revision_contenido,marca,version) values($1,$2,$3,30,$4,now(),$5,1)',[u,x.id,cap,x.completa,x.lectura+1]);
+  }
+  await login(1);
+  let n=0;
+  const vistas={biblioteca:()=>true,continuar:()=>true,favoritas:x=>x.fav,tarde:x=>x.tarde,seguidas:x=>x.seguida,pendientes:x=>!x.completa};
+  for(const [vista,visible] of Object.entries(vistas))
+   for(const coleccion of vista==='biblioteca'?[null,col]:[null])
+   for(const orden of ['fecha','lectura','titulo','actualizacion',...(coleccion?['manual']:[])])
+   for(const estado of [null,...estados])
+   for(const buscar of ['','lUnA'])
+   for(const genero of [null,'Romance'])
+   for(const tag of [null,'Yuri']){
+    const quiero=obras.filter(x=>visible(x)&&(!coleccion||x.co)&&(!estado||estado===x.estado)&&
+      (!buscar||x.titulo.startsWith('Luna'))&&(!genero||x.romance)&&(!tag||x.yuri))
+      .sort((a,b)=>orden==='titulo'?a.titulo.localeCompare(b.titulo):orden==='manual'?a.manual-b.manual:b[orden]-a[orden]);
+    const args=[vista,0,null,coleccion,buscar,estado,genero,tag,orden];
+    assert.deepEqual((await lista(...args)).map(x=>x.id),quiero.map(x=>x.id),JSON.stringify(args));n++;
+   }
+  assert.equal(n,1392);console.log('B17 OK',n);
+ }finally{await q('rollback')}
+}
+
+// B25: dos sesiones compiten por el último lugar con versiones iguales.
+async function limite(){
+ const u=id(101);
+ await q(`insert into fanfic_historias(id,autor_id,titulo,visibilidad,ficha)
+ values('${id(1501)}','${id(1)}','Extra','publicada','{"derivada":true}');
+ insert into fanfic_capitulos(historia_id,titulo,orden,contenido,estado) values('${id(1501)}','Fin',1,'Fin','publicado');
+ insert into fanfic_biblioteca(usuario_id,historia_id,version) values('${u}','${id(1501)}',1);`);
+ // Usar una de las 50 colecciones sin exceder el límite por lector.
+ const key=await scalar('select id r from fanfic_colecciones where usuario_id=$1 order by orden limit 1',[u]);
+ await q(`insert into fanfic_coleccion_historias select usuario_id,$2,historia_id,row_number() over(order by historia_id)+100
+ from fanfic_biblioteca where usuario_id=$1 and historia_id not in (select historia_id from fanfic_coleccion_historias where usuario_id=$1 and coleccion_id=$2)
+ order by historia_id limit 479`,[u,key]);
+ const count=()=>scalar('select count(*)::int r from fanfic_coleccion_historias where usuario_id=$1 and coleccion_id=$2',[u,key]);
+ assert.equal(await count(),499);
+ const [uno,dos]=(await q('select historia_id from fanfic_biblioteca where usuario_id=$1 except select historia_id from fanfic_coleccion_historias where usuario_id=$1 and coleccion_id=$2',[u,key])).rows.map(x=>x.historia_id);
+ await login(101);await login(101,otro);
+ const add=(cliente,version,obra)=>call(cliente,k,version,'agregar',key,null,null,obra);
+ const version=(await ver()).version;
+ await q('begin');
+ try{
+  await add(db,version,uno);
+  const otra=fail(add(otro,version,dos),/desactualizada/);
+  let espera=false;
+  for(let i=0;i<100&&!espera;i++)espera=await scalar('select pg_backend_pid()=any(pg_blocking_pids($1)) r',[otro.processID]);
+  assert(espera);await q('commit');await otra;
+ }catch(e){await q('rollback');throw e}
+ await fail(add(otro,version+1,dos),/Máximo de historias/);
+ assert.equal((await ver()).version,version+1);
+ await add(db,version+1,uno);
+ await q('reset role');assert.equal(await count(),500);
+ console.log('B25 OK 499 → 500, simultánea obsoleta, 501 rechazada, duplicado inocuo');
 }

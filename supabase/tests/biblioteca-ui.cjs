@@ -79,6 +79,7 @@ async function run(){
  await esperar(async()=>await btn(a,'Usar cuenta').isVisible()||await btn(b,'Usar cuenta').isVisible());
  const perdedor=await btn(a,'Usar cuenta').isVisible()?a:b;
  await click(perdedor,'Usar cuenta');
+ await Promise.all([a,b].map(p=>p.waitForLoadState('networkidle')));
  await ir(b);await guardar(b,'★ Favorita');
  await click(a,'Marcar como no leído');await ver(a,'Enviar pendiente');await click(a,'Enviar pendiente');
  await esperar(async()=>await valor()===false);
@@ -160,7 +161,10 @@ async function run(){
    await a.evaluate(t=>{document.documentElement.dataset.theme=t;window.scrollTo({top:0,behavior:"instant"})},tema);
    await a.waitForTimeout(250);
    assert(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-   await a.screenshot({path:'capturas-biblioteca/'+width+'-'+tema+'.png'});
+   const archivo=width+'-'+tema+'.png';
+   const imagen=await a.screenshot({path:'capturas-biblioteca/'+archivo});
+   assert.equal(imagen.readUInt32BE(16),width);assert.equal(imagen.readUInt32BE(20),850);
+   console.log('SHA256 PNG',archivo,require('node:crypto').createHash('sha256').update(imagen).digest('hex'));
   }
  }
  await a.getByRole('textbox',{name:'Buscar por título'}).focus();await a.keyboard.press('Tab');
@@ -190,6 +194,64 @@ async function run(){
  localStorage.getItem('yw.ff6.00000000-0000-0000-0000-000000000002.'+h),
  localStorage.getItem('yw.ff6.00000000-0000-0000-0000-000000000002.preferencias')],h),['{}',null,'{"letra":24}']);
  console.log('Texto literal y cambio de cuenta con limpieza selectiva OK');
+ // Ciclos de montaje y desmontaje. No confundir heap JS tras GC con RSS del navegador.
+ const L=await sesion(),l=L.page;
+ await ir(l);
+ const cdp=await l.context().newCDPSession(l);
+ async function muestra(){
+  await cdp.send('HeapProfiler.collectGarbage');
+  const {usedSize}=await cdp.send('Runtime.getHeapUsage');
+  const {nodes,jsEventListeners}=await cdp.send('Memory.getDOMCounters');
+  console.log('Heap JS',usedSize,'nodos',nodes,'listeners',jsEventListeners);
+  return {usedSize,nodes,jsEventListeners};
+ }
+ const ciclos=Number(process.env.FF8_CICLOS||20);
+ let inicial;
+ for(let i=1;i<=ciclos;i++){
+  await l.goto(ruta);await l.locator('.ff6-texto').waitFor();
+  await l.goto(url+'#biblioteca');await l.locator('#lector').waitFor({state:'hidden'});await l.getByLabel('Sección',{exact:true}).waitFor();
+  if(i===5)inicial=await muestra();
+  if(i%50===0)await muestra();
+ }
+ const final=await muestra();
+ assert(final.nodes<inicial.nodes+3000&&final.jsEventListeners<inicial.jsEventListeners+500);
+ assert(final.usedSize<inicial.usedSize+12*1024*1024);
+ console.log('Ciclos lector/biblioteca OK',ciclos);
+ // Entregar una respuesta de lectura ya procesada en PostgREST solo después de cerrar sesión.
+ let liberar,recibida;
+ const espera=new Promise(r=>liberar=r),enVuelo=new Promise(r=>recibida=r);
+ await l.route('**/auth/v1/logout*',r=>r.fulfill({status:204}));
+ await l.route('**/rpc/fanfic_biblioteca_consultar',async route=>{
+  const req=route.request();
+  const res=await route.fetch({url:req.url().replace('/rest/v1/','/')});
+  recibida();await espera;await route.fulfill({response:res});
+ },{times:1});
+ await click(l,'Buscar');
+ await Promise.race([enVuelo,l.waitForTimeout(4000).then(()=>{throw Error('Sin solicitud')})]);
+ await l.evaluate(()=>supabaseClient.auth.signOut({scope:'local'}));
+ await ver(l,'Sesión finalizada. Volvé a iniciar sesión y recargá la página.');
+ liberar();await l.waitForLoadState('networkidle');
+ assert.equal(await l.locator('#catalogoFF .ff8-card').count(),0);
+ assert(await l.locator('#rutasFF').isHidden());
+ await l.close();console.log('Cierre con consulta pendiente OK');
+ // Dejar un guardado agrupado pendiente y avanzar más de un minuto tras salir.
+ const T=await sesion(),t=T.page;
+ await priv(t);await guardar(t,'Activar sincronización');
+ await t.clock.install();await cap(t);
+ await t.route('**/auth/v1/logout*',r=>r.fulfill({status:204}));
+ let enviados=0;
+ t.on('request',r=>{if(r.url().endsWith('fanfic_progreso_gestionar'))enviados++});
+ for(const fraccion of [.2,.5]){
+  await t.locator('.ff6-scroll').evaluate((e,x)=>e.scrollTop=x*(e.scrollHeight-e.clientHeight),fraccion);
+  await t.waitForTimeout(650);
+ }
+ assert.equal(enviados,1);
+ assert(await t.evaluate(()=>Object.keys(localStorage).some(k=>k.startsWith('yw.ff8.'))));
+ await t.evaluate(()=>supabaseClient.auth.signOut({scope:'local'}));
+ await ver(t,'Sesión finalizada. Volvé a iniciar sesión y recargá la página.');
+ await t.clock.fastForward(65000);
+ assert.equal(enviados,1);
+ await t.close();console.log('Sin envíos tras cerrar sesión y avanzar 65 s OK');
  assert.deepEqual(errores,[]);console.log('Paginación, teclado, recuperación y 8 capturas OK');
  }finally{await browser.close()}
 }
