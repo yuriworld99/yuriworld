@@ -75,6 +75,7 @@ async function ui(browser){
   page.on("pageerror",e=>{errores.push(e.message);console.log(e.message);});
   await page.exposeFunction("consultaLocal",async(k,a)=>{
     if(k==="es_administrador")return usuario!==3;
+    if(k==="fanfic_biblioteca_consultar")return {items:[{}],sincronizar:false,historial:false};
     consultas.push(k);
     if(k==="fanfic_lector")return rpc(a.p_historia,a.p_capitulo,a.p_pagina,a.p_ultimo);
     if(k==="fanfic_catalogo")return (await sql("select fanfic_catalogo($1) r",[a.p])).rows[0].r;

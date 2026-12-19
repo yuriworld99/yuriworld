@@ -1,4 +1,4 @@
-function iniciarCatalogo(id, el, fichas, cargarEditor, cerrarEditor, lector) {
+function iniciarCatalogo(id, el, fichas, cargarEditor, cerrarEditor, lector, biblioteca) {
   const raiz=id("catalogoFF"), nav=id("rutasFF"), modal=id("vista");
   const secciones={nuevas:"Publicadas recientemente",recientes:"Actualizadas recientemente",
     completada:"Historias completadas",en_curso:"Historias en curso"};
@@ -94,6 +94,7 @@ function iniciarCatalogo(id, el, fichas, cargarEditor, cerrarEditor, lector) {
       const h=r.obras[clave];
       if(!h){contenido.textContent="Esta historia ya no está disponible.";return;}
       fichas.ver(h.titulo,h.sinopsis,datos(h),h.portada_webp,h.autor);
+      biblioteca?.ficha(contenido,clave);
       const social=el(contenido,"details","");
       social.className="ff7-ficha";
       el(social,"summary","Reseñas y seguimiento");
@@ -134,12 +135,15 @@ function iniciarCatalogo(id, el, fichas, cargarEditor, cerrarEditor, lector) {
     if(lector?.ruta(abrir))return;
     raiz.replaceChildren();
     const [rutaActual,query]=location.hash.split("?");
-    const catalogo=rutaActual===inicio;
+    const personal=rutaActual==="#biblioteca";
+    const catalogo=personal||rutaActual===inicio;
     id("editor").hidden=catalogo;
     id("piloto").hidden=catalogo;
     raiz.hidden=!catalogo;
-    for(const a of nav.children)a.classList.toggle("activo",a.hash.split("?")[0]===(catalogo?inicio:"#historias"));
+    for(const a of nav.children)a.classList.toggle("activo",a.hash.split("?")[0]===(personal?"#biblioteca":catalogo?inicio:"#historias"));
     if(!catalogo)return cargarEditor();
+    raiz.setAttribute?.("aria-label",personal?"Mi biblioteca":"Catálogo");
+    if(personal)return biblioteca.mostrar(raiz,abrir);
     nav.firstElementChild.href=location.hash;
     const params=Object.fromEntries(new URLSearchParams(query));
     const pagina=Number(params.pagina)||0;
@@ -189,6 +193,7 @@ function iniciarCatalogo(id, el, fichas, cargarEditor, cerrarEditor, lector) {
   window.addEventListener("hashchange",ruta);
   return {ruta,cerrar(){
     cerrado=true;turno++;detalle++;
+    biblioteca?.cerrar();
     lector?.cerrar();
     window.removeEventListener("hashchange",ruta);
     raiz.replaceChildren();

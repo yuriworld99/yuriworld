@@ -1,0 +1,56 @@
+name: Fanfiction Etapa 8 biblioteca
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+permissions:
+  contents: read
+jobs:
+  biblioteca:
+    if: >-
+      github.repository == 'yuriworld99/yuriworld' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'fanfic/etapa-8'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Comprobar SQL e instalar dependencias locales
+        shell: bash
+        run: |
+          echo '773c268d04be9c3932023e90a84d38b0349b4bb521fabc0787fab7431e0818f3  supabase/migrations/20261216010000_fanfic_social.sql' | sha256sum -c -
+          echo "c98e504465abe1edd4168f1de66edf91f8543d0f40dbbd3df36d53d856d9908d  supabase/migrations/20261218100000_fanfic_biblioteca.sql" | sha256sum -c -
+          npm install --prefix "$RUNNER_TEMP/deps" --ignore-scripts --no-audit --no-fund pg@8.16.3 playwright@1.56.1 @supabase/supabase-js@2.49.4
+          export NODE_PATH="$RUNNER_TEMP/deps/node_modules"
+          "$NODE_PATH/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$NODE_PATH" >> "$GITHUB_ENV"
+          echo "CHROMIUM=$(node -p "require('playwright').chromium.executablePath()")" >> "$GITHUB_ENV"
+          echo "SDK_FILE=$NODE_PATH/@supabase/supabase-js/dist/umd/supabase.js" >> "$GITHUB_ENV"
+          mkdir "$RUNNER_TEMP/rest"
+          cd "$RUNNER_TEMP/rest"
+          curl --fail --silent --show-error --location --retry 2 https://github.com/PostgREST/postgrest/releases/download/v14.18/postgrest-v14.18-linux-static-x86-64.tar.xz | tar -xJ postgrest
+          echo 'e62299f98f67938f754291340b2fc07b69685546e6017b455ef3e776daef45ee  postgrest' | sha256sum -c -
+          echo "$RUNNER_TEMP/rest" >> "$GITHUB_PATH"
+          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+      - name: PostgreSQL privado, regresión 1–7, seguridad, concurrencia, recuperación y Chromium
+        shell: bash
+        run: |
+          mkdir informes
+          git rev-parse HEAD > informes/commit.txt
+          time bash supabase/tests/social-local.sh 2>&1 | tee informes/pruebas.log
+      - name: Biblioteca privada y regresión acumulativa 1–8
+        run: bash supabase/tests/social-local.sh --biblioteca
+      - name: Chromium y PostgREST privados con dos sesiones
+        run: bash supabase/tests/social-local.sh --ui8
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2, Node 24
+        if: always()
+        with:
+          name: biblioteca-${{ github.event.pull_request.head.sha }}
+          retention-days: 7
+          path: capturas-biblioteca/*.png

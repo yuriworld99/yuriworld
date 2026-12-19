@@ -38,10 +38,17 @@ if [[ ${1:-} == --cli ]]; then
   node supabase/tests/social-cli.cjs
   exit 0
 fi
+if [[ ${1:-} == --biblioteca ]]; then
+  node supabase/tests/social-acumulativo.cjs --biblioteca
+  node supabase/tests/biblioteca.cjs
+  exit 0
+fi
+if [[ ${1:-} != --ui8 ]]; then
 node supabase/tests/social-historico.cjs
 for t in social social-acumulativo social-pares social-browser catalogo-rutas catalogo lector; do
   node "supabase/tests/$t.cjs"
 done
+fi
 # La última prueba confirma DDL y datos únicamente en el clúster que se descarta al salir.
 export PGRST_SERVER_HOST=127.0.0.1 PGRST_SERVER_PORT=3456 PGRST_DB_ANON_ROLE=anon
 export PGRST_DB_URI="postgres://postgres@/etapa45?host=${tmp//\//%2F}"
@@ -54,4 +61,4 @@ for i in {1..50}; do
   sleep .1
 done
 kill -0 "$rest"
-node supabase/tests/social-integracion.cjs
+if [[ ${1:-} == --ui8 ]]; then node supabase/tests/biblioteca-ui.cjs; else node supabase/tests/social-integracion.cjs; fi
