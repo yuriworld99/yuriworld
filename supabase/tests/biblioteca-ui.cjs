@@ -79,8 +79,48 @@ async function run(){
  await esperar(async()=>await btn(a,'Usar cuenta').isVisible()||await btn(b,'Usar cuenta').isVisible());
  const perdedor=await btn(a,'Usar cuenta').isVisible()?a:b;
  await click(perdedor,'Usar cuenta');
- await Promise.all([a,b].map(p=>p.waitForLoadState('networkidle')));
- await ir(b);await guardar(b,'★ Favorita');
+ await esperar(async()=>!(await btn(perdedor,'Usar cuenta').isVisible()));
+ // La navegación debe esperar la escritura real del lector, incluso con PostgREST lento.
+ const versionCuenta=async()=>Number((await q('select version from fanfic_preferencias_lectura where usuario_id=$1',[id(2)])).rows[0].version);
+ const inicialMarca=await versionCuenta();
+ let soltar,retenida=false,lecturaPrematura=false;
+ const barrera=new Promise(resolve=>soltar=resolve);
+ const cambios=[];
+ const observar=req=>{
+  if(req.url().endsWith('/rpc/fanfic_biblioteca_consultar')&&retenida)lecturaPrematura=true;
+  if(req.url().endsWith('/rpc/fanfic_biblioteca_gestionar'))cambios.push(req.postDataJSON().p_version);
+ };
+ b.on('request',observar);
+ await b.route('**/rpc/fanfic_progreso_gestionar',async r=>{
+  retenida=true;
+  await barrera;
+  retenida=false;
+  await r.fallback();
+ },{times:1});
+ try{
+  // Un desplazamiento tardío vuelve al mismo punto. Solo cambia la versión global.
+  await b.locator('.ff6-scroll').evaluate(e=>{
+   e.scrollTop=(e.scrollHeight-e.clientHeight)*.65;
+   e.dispatchEvent(new Event('scroll'));
+   e.scrollTop=e.scrollHeight;
+   e.dispatchEvent(new Event('scroll'));
+  });
+  await b.goto(url+'#biblioteca');
+  await esperar(async()=>retenida);
+  await ver(b,'Cargando biblioteca…');
+  assert.equal(await btn(b,'★ Favorita').isVisible(),false);
+ }finally{soltar()}
+ await ver(b,'★ Favorita');
+ assert.equal(lecturaPrematura,false);
+ const trasSalida=await versionCuenta();
+ assert.equal(trasSalida,inicialMarca+1);
+ await guardar(b,'★ Favorita');
+ await ver(b,'☆ Favorita');
+ b.off('request',observar);
+ assert.deepEqual(cambios,[trasSalida]);
+ assert.equal(await versionCuenta(),trasSalida+1);
+ assert.deepEqual((await q('select favorita from fanfic_biblioteca where usuario_id=$1 and historia_id=$2',[id(2),h])).rows,[{favorita:false}]);
+ console.log('F3 OK: salida, panel y favorita',inicialMarca,trasSalida,trasSalida+1);
  await click(a,'Marcar como no leído');await ver(a,'Enviar pendiente');await click(a,'Enviar pendiente');
  await esperar(async()=>await valor()===false);
  A.offline(true);await click(a,'Marcar como leído');await ver(a,'Revisar conexión');A.offline(false);

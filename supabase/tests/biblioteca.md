@@ -104,3 +104,29 @@ B25 hace competir dos conexiones por el puesto 500. Tras rechazar la versión de
 Para prolongar la prueba de Chromium ejecutar FF8_CICLOS=200 bash supabase/tests/social-local.sh --ui8. El heap se mide tras recolección de basura. Los umbrales son de regresión local y no garantizan estabilidad indefinida. La CI registra SHA-256 para cada PNG y conserva las capturas siete días.
 
 B42 cubre en PostgreSQL descartable los fallos durante DDL, recuperación sin datos nuevos y reinstalación. El laboratorio adicional con CLI 3.6.0 ejercitó DDL, permisos, registro, confirmación diferida y límites de tiempo, sin acreditar la atomicidad de Management API. La instalación real, el acceso real, la recuperación del proveedor y el tráfico real quedan fuera de esta matriz.
+
+## F.3 · Favorita al salir del lector después de un conflicto
+
+Reproducir con `bash supabase/tests/social-local.sh --ui8` en el laboratorio anterior.
+Dos pestañas de una cuenta ficticia marcan el mismo capítulo. Una conserva el
+cambio y la otra elige «Usar cuenta». Un evento de desplazamiento tardío deja
+otra marca pendiente al salir. La versión es global por lector.
+
+En la traza previa al parche, ambas enviaron la versión 21. A obtuvo 22 y B
+recibió P0001 y consultó 22. Al navegar, B guardó la posición con versión 22
+y leyó el panel en paralelo. El guardado devolvió 23, pero el panel mostró 22.
+Favorita fue rechazada correctamente. La espera de red del navegador anterior
+a la navegación no cubría escrituras iniciadas durante la salida.
+
+El panel espera las operaciones de progreso en vuelo de la misma instancia
+antes de solicitar su instantánea. No se actualiza una versión a ciegas ni se
+repite el cambio. Si interviene otra sesión se conserva la revisión explícita.
+Una petición pendiente puede demorar la carga hasta que responda o falle.
+
+La prueba fuerza el desplazamiento de ida y vuelta, retiene el envío antes de
+PostgREST y verifica el estado de carga. Tras liberarlo exige una versión más,
+una sola acción de favorita sobre esa versión, confirmación visible y el valor
+final en PostgreSQL. La estrella comienza activa. La prueba verifica su
+desactivación. Las pruebas posteriores conservan los escenarios de conflicto,
+desconexión y cierre de sesión. El escenario con la barrera falla en el código
+anterior. No se amplió el tiempo de espera.

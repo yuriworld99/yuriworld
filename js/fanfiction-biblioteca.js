@@ -20,6 +20,15 @@ function iniciarBiblioteca(el,usuario,cerrarSesion){
     }
     return data;
   }
+  // La salida del lector puede enviar una última marca antes de abrir el panel.
+  const envios=new Set();
+  function progreso(args){
+    const envio=rpc(P,args);
+    envios.add(envio);
+    const quitar=()=>envios.delete(envio);
+    envio.then(quitar,quitar);
+    return envio;
+  }
   const consulta=args=>rpc("fanfic_biblioteca_consultar",args);
   const caja=(p,clase="fila")=>{const n=el(p,"div","");n.className=clase;return n};
   function boton(p,t,fn){
@@ -84,6 +93,10 @@ function iniciarBiblioteca(el,usuario,cerrarSesion){
       const turno=++serial;
       aviso.textContent="Cargando biblioteca…";cuerpo.inert=true;
       try{
+        while(envios.size){
+          await Promise.allSettled([...envios]);
+          if(fin||turno!==serial||!zona.isConnected)return;
+        }
         const r=await consulta({...filtro,p_vista:filtro.p_vista==="privacidad"?"colecciones":filtro.p_vista,p_version:version??null});
         if(turno!==serial||!zona.isConnected)return;
         datos=r;aviso.textContent=nota;cuerpo.replaceChildren();dibujar();
@@ -308,7 +321,7 @@ function iniciarBiblioteca(el,usuario,cerrarSesion){
           return;
         }
         if(inicio&&r.historial){
-          r.version=Number(await rpc(P,{...ids,p_version:r.version,p_accion:"visitar"}));
+          r.version=Number(await progreso({...ids,p_version:r.version,p_accion:"visitar"}));
         }
         if(ticket!==epoca||salio||fin)return;
         if(!r.sincronizar){actual=null;informar(p?"Sincronización desactivada. Marca pendiente local.":"");return}
@@ -349,7 +362,7 @@ function iniciarBiblioteca(el,usuario,cerrarSesion){
       if(!actual||pausa||ocupado||fin)return;
       ocupado=true;const p=actual,ticket=epoca;
       try{
-        const v=await rpc(P,{...ids,p_version:base.version,p_accion:p.manual?"manual":"guardar",
+        const v=await progreso({...ids,p_version:base.version,p_accion:p.manual?"manual":"guardar",
           p_revision:p.revision,p_posicion:p.pos,p_completado:p.manual?p.leido:null});
         if(ticket!==epoca)return;
         base.version=Number(v);const x=base.items[0];x.posicion=p.pos;if(p.manual)x.completado=p.leido;
