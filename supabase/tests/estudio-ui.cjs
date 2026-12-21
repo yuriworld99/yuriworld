@@ -94,6 +94,7 @@ async function acceso(){
 async function run(){
  await fixture();fs.mkdirSync(dir,{recursive:true});
  browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium'});
+ if(process.env.ESTUDIO_D)return require("./estudio-d-ui.cjs")({sesion,url,h,otro,q,errores,assert});
  await acceso();await visual();await fichas();await descargas();await integracion();await vinculados();await interrupciones();
  assert.deepEqual(errores,[]);
 }

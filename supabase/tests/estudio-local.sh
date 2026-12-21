@@ -39,7 +39,8 @@ for i in {1..50}; do
   sleep .1
 done
 kill -0 "$rest"
-  node supabase/tests/estudio-ui.cjs
+  if [[ ${ESTUDIO_D:-} == general ]]; then node supabase/tests/estudio-general.cjs; else node supabase/tests/estudio-ui.cjs; fi
   exit
 fi
+if [[ ${1:-} == --fase-d ]]; then node supabase/tests/estudio-d.cjs; exit; fi
 node supabase/tests/estudio.cjs

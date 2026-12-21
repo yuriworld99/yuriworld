@@ -67,8 +67,8 @@ PG es PostgreSQL 17.12 descartable. API es PostgREST 14.18 local con JWT fictici
 | E59 | Medianas de seis RPC | PG | B | Aprobado | carga |
 | E60 | Planes, índices y bytes | PG | B | Aprobado | carga |
 | E61 | Carga bajo demanda de la interfaz | Chromium local | C | Aprobado | acceso |
-| E62 | Memoria prolongada en navegador | Chromium local | D | Pendiente | Sin ejecución |
-| E63 | Navegación repetida y solicitudes pendientes | Chromium local | D | Pendiente | Sin ejecución |
+| E62 | Memoria prolongada en navegador | Chromium local | D | Aprobado | estudio-d-ui.cjs · 200 ciclos y 20 interrupciones |
+| E63 | Navegación repetida y solicitudes pendientes | Chromium local | D | Aprobado | estudio-d-ui.cjs · 200 ciclos y 20 interrupciones |
 | E64 | 360 px claro y oscuro | Chromium local | C | Aprobado | visual |
 | E65 | 390 px claro y oscuro | Chromium local | C | Aprobado | visual |
 | E66 | 430 px claro y oscuro | Chromium local | C | Aprobado | visual |
@@ -86,3 +86,9 @@ PG es PostgreSQL 17.12 descartable. API es PostgREST 14.18 local con JWT fictici
 | E78 | Etapa 6 lector | PG + Chromium histórico | B | Aprobado | acumulativo + lector |
 | E79 | Etapa 7 interacciones y denuncias | PG | B | Aprobado | acumulativo + social |
 | E80 | Etapa 8 biblioteca y aislamiento | PG | B | Aprobado | acumulativo + biblioteca |
+
+## Fase D · laboratorio aislado
+- `bash supabase/tests/estudio-local.sh --fase-d` comprueba bloqueo real (3009 ms), reversión, rechazo de duplicación, bajas y carga simultánea. Con apuntes vinculados se restringe el borrado de obra y escritor. El capítulo se desvincula. En la simulación de auth.users → profiles se pierden apuntes y metas por cascada. Pendiente validar el flujo completo de baja antes de habilitarlo.
+- Con los requisitos de --ui, usar ESTUDIO_D=mem, export o general en tres clústeres separados. En Chromium local, 200 viajes de ida y vuelta tras calentamiento, heap GC 3452468 → 3740376 bytes, DOM 404, 141 listeners, 2 temporizadores al final. Tras otras 20 interrupciones, 3745508 bytes y cero solicitudes pendientes. No demuestra estabilidad indefinida.
+- Exportación Markdown de 24 capítulos en dos lotes, 4331676 bytes en 192 ms. Texto hostil escapado, nombre saneado, sin segunda descarga con JWT caducado. Dos autores con 20 capítulos extensos adicionales cada uno, estadísticas en 96 y 101 ms, 187 bytes por respuesta serializada. Valores orientativos locales.
+- La edición actual conserva el vínculo al enviar null. Propuesta pendiente de autorización independiente: acción explícita de quitar con versión obligatoria y validación de propiedad en la misma transacción. Mantener la semántica actual para conservar y reemplazar. No se cambia el contrato instalado.
