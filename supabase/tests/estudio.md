@@ -45,3 +45,27 @@ Ejecutar el archivo completo dentro de una única transacción gestionada por el
 Si una instalación futura fuera ambigua, detenerse, inspeccionar catálogo e historial y no reintentar. Con datos existentes detener escrituras por un mecanismo autorizado, preservar y verificar externamente las tablas y dependencias, ensayar la restauración con las mismas referencias en un clon y solicitar autorización independiente antes de retirar objetos o recuperar. No reutilizar el desinstalador de laboratorio en producción.
 
 Riesgos heredados sin intervención en B según fase A. Privilegios TRUNCATE efectivos en 23 tablas generales, lectura true de biblioteca general, falta de respaldo integral, custodia externa pendiente, atomicidad conjunta de apply_migration e historial no demostrada y validación pendiente de cuentas auténticas. El laboratorio no valida estos puntos ni el despliegue.
+
+## Fase C · Interfaz de escritura
+
+La entrada privada es `fanfiction.html#estudio`. Resumen, Mis obras, Calendario, Estadísticas, Objetivos y productividad, Planificación, Actividad, Exportar y Preferencias comparten el contenedor de rutas del catálogo. El selector de obra conserva el contexto entre herramientas. Desde una obra, Capítulos enlaza con Mis historias y con las versiones del editor. Publicación y moderación conservan las acciones existentes. La planificación reúne personajes, lugares, cronología y notas.
+
+Las seis RPC se consultan al entrar en cada vista. Para búsquedas de obras y metadatos de capítulos se usan también lecturas paginadas con autor explícito y RLS. El panel cuenta borradores visibles y muestra hasta tres próximas publicaciones y tres comentarios recientes. El calendario combina la programación vigente en horario local con metas globales o de la obra seleccionada en fechas UTC. No consulta objetivos por cada obra. Para búsquedas de planificación se recorren páginas de 20 títulos del tipo seleccionado, hasta el límite de la obra. Las respuestas de una ruta abandonada se descartan. Los textos se insertan como texto plano. Los cambios sin guardar viven en el formulario. El cierre o cambio de identidad descarta esa memoria.
+
+En un conflicto se conserva la edición y se muestra el registro vigente si existe. Adoptar la nueva versión exige otra acción para guardar. No hay reintento de escritura al recuperar conexión. Ante respuesta ambigua comprobar el servidor antes de repetir una creación. El backend no admite desvincular manualmente un capítulo enviando null durante una edición. Permite cambiarlo o conservarlo y desvincula automáticamente al eliminarlo. El rechazo de integridad al borrar una obra enlaza con los recuentos y acciones individuales, también para metas archivadas.
+
+La descarga local verifica autor, versión de la obra y metadatos de los capítulos visibles. Sólo exporta texto de capítulos seleccionados en su orden, sin imágenes ni formato enriquecido. Markdown escapa puntuación y HTML. No es una copia integral de la obra. Sólo tema y espaciado se guardan localmente por cuenta en el Estudio.
+
+### Reproducción aislada
+
+Con las dependencias de B y el SDK UMD local de @supabase/supabase-js 2.49.4, desde la raíz del repositorio, ejecutar las tres órdenes siguientes. El workflow configura SDK_FILE, CHROMIUM, PATH y NODE_PATH.
+
+```sh
+bash supabase/tests/estudio-local.sh
+bash supabase/tests/estudio-local.sh --regresion
+bash supabase/tests/estudio-local.sh --ui
+```
+
+El último modo usa el adaptador de navegador local de la etapa 7 con JWT efímeros, PostgreSQL sin TCP y PostgREST en loopback. Chromium intercepta el SDK, las rutas locales y las solicitudes de autenticación ficticias. Sin sesión real ni proyecto remoto. Se verificaron E09, E10, E45–E48, E57, E61 y E64–E68. La navegación interrumpida se comprobó puntualmente. E62 y E63 requieren pruebas prolongadas de fase D. Las capturas incluyen ocho combinaciones de ancho y tema del panel, cuatro de Mis obras y siete vistas de detalle. El artefacto incorpora SHA256SUMS y retención de siete días.
+
+Siguen pendientes los riesgos heredados registrados en B, las cascadas de baja de cuenta y el consumo sostenido con obras extensas. La comprobación de accesibilidad es básica, sin certificación ni pruebas con lector de pantalla real. La fase C no autoriza instalar SQL, desplegar ni fusionar.

@@ -31,7 +31,7 @@ jobs:
       - name: Preparar PostgreSQL y PostgREST sin credenciales externas
         shell: bash
         run: |
-          npm install --prefix "$RUNNER_TEMP/deps" --ignore-scripts --no-audit --no-fund pg@8.16.3 playwright@1.56.1
+          npm install --prefix "$RUNNER_TEMP/deps" --ignore-scripts --no-audit --no-fund pg@8.16.3 playwright@1.56.1 @supabase/supabase-js@2.49.4
           echo "NODE_PATH=$RUNNER_TEMP/deps/node_modules" >> "$GITHUB_ENV"
           pgdir=/usr/lib/postgresql/17/bin
           if [[ ! -x "$pgdir/initdb" ]]; then pgdir=/usr/lib/postgresql/16/bin; fi
@@ -50,3 +50,18 @@ jobs:
           echo "CHROMIUM=$(node -p "require('playwright').chromium.executablePath()")" >> "$GITHUB_ENV"
       - name: Regresiones históricas de las etapas 1 a 8
         run: bash supabase/tests/estudio-local.sh --regresion
+      - name: Estudio privado, dos sesiones, exportaciones y ocho vistas del panel
+        run: |
+          export SDK_FILE="$NODE_PATH/@supabase/supabase-js/dist/umd/supabase.js"
+          bash supabase/tests/estudio-local.sh --ui
+          test "$(find capturas-estudio -name 'panel-*.png' | wc -l)" -eq 8
+          cd capturas-estudio
+          sha256sum *.png > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          name: estudio-${{ github.event.pull_request.head.sha }}
+          path: capturas-estudio/
+          if-no-files-found: error
+          retention-days: 7

@@ -26,4 +26,20 @@ if [[ ${1:-} == --regresion ]]; then
  node supabase/tests/biblioteca.cjs
  exit
 fi
+if [[ ${1:-} == --ui ]]; then
+  : "${SDK_FILE:?Indicá el SDK JS local de Supabase}"
+export PGRST_SERVER_HOST=127.0.0.1 PGRST_SERVER_PORT=3456 PGRST_DB_ANON_ROLE=anon
+export PGRST_DB_URI="postgres://postgres@/etapa45?host=${tmp//\//%2F}"
+export PGRST_JWT_SECRET="$(openssl rand -hex 32)"
+postgrest >"$tmp/rest.log" 2>&1 &
+rest=$!
+for i in {1..50}; do
+  kill -0 "$rest"
+  if curl -fsS -o /dev/null http://127.0.0.1:3456/ 2>/dev/null; then break; fi
+  sleep .1
+done
+kill -0 "$rest"
+  node supabase/tests/estudio-ui.cjs
+  exit
+fi
 node supabase/tests/estudio.cjs

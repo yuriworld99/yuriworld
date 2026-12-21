@@ -2,7 +2,7 @@
 
 Se conservan los grupos, intervalos y alcance de A. A definía rangos, no ochenta descripciones literales. Esta es su desagregación operativa en B. Cada fila representa un criterio y puede compartir pruebas con otras. No son 80 ejecuciones independientes.
 
-PG es PostgreSQL 17.12 descartable. API es PostgREST 14.18 local con JWT ficticio. Los nombres remiten a funciones de estudio.cjs o a scripts históricos .cjs en esta carpeta. Los registros seleccionados están en estudio-resultados.txt. Las pruebas históricas no sustituyen las de la interfaz del Estudio.
+PG es PostgreSQL 17.12 descartable. API es PostgREST 14.18 local con JWT ficticio. Las filas de fase C remiten a estudio-ui.cjs. Los nombres de fase B remiten a funciones de estudio.cjs o a scripts históricos .cjs en esta carpeta. Los registros seleccionados están en estudio-resultados.txt. Las pruebas históricas no sustituyen las de la interfaz del Estudio.
 
 | ID | Escenario | Entorno | Fase | Resultado | Evidencia |
 |---|---|---|---|---|---|
@@ -14,8 +14,8 @@ PG es PostgreSQL 17.12 descartable. API es PostgREST 14.18 local con JWT fictici
 | E06 | Resumen de obras y próximos trabajos | PG | B | Aprobado | permisos + adicionales |
 | E07 | Sin obras ni palabras | PG | B | Aprobado | permisos |
 | E08 | Páginas de 20 sin duplicados | PG | B | Aprobado | limites |
-| E09 | Navegación del panel | Chromium local | C | Pendiente | Sin ejecución |
-| E10 | Carga y errores de red del panel | Chromium local | C | Pendiente | Sin ejecución |
+| E09 | Navegación del panel | Chromium local | C | Aprobado | visual |
+| E10 | Carga y errores de red del panel | Chromium local | C | Aprobado | interrupciones |
 | E11 | Crear obra Yuri/GL | PG | B | Aprobado | acumulativo |
 | E12 | Editar ficha propia | PG | B | Aprobado | acumulativo |
 | E13 | Estados y borrado condicionado | PG | B | Aprobado | borrado + fichas-db |
@@ -50,10 +50,10 @@ PG es PostgreSQL 17.12 descartable. API es PostgREST 14.18 local con JWT fictici
 | E42 | Respuesta en actividad | PG | B | Aprobado | contenido |
 | E43 | Reseña y puntuación | PG | B | Aprobado | contenido |
 | E44 | Moderación de reseña, comentario e hilo | PG | B | Aprobado | contenido + acumulativo |
-| E45 | Exportación TXT y Markdown | Chromium local | C | Pendiente | Sin ejecución |
-| E46 | Propiedad de la descarga | Chromium local | C | Pendiente | Sin ejecución |
-| E47 | Contenido seguro en archivo | Chromium local | C | Pendiente | Sin ejecución |
-| E48 | Interrupción de exportación concurrente | Chromium local | C | Pendiente | Sin ejecución |
+| E45 | Exportación TXT y Markdown | Chromium local | C | Aprobado | descargas |
+| E46 | Propiedad de la descarga | Chromium local | C | Aprobado | acceso |
+| E47 | Contenido seguro en archivo | Chromium local | C | Aprobado | descargas |
+| E48 | Interrupción de exportación concurrente | Chromium local | C | Aprobado | descargas |
 | E49 | Dos sesiones del mismo escritor | PG | B | Aprobado | concurrencia |
 | E50 | Ediciones paralelas independientes | PG | B | Aprobado | concurrencia |
 | E51 | Eliminar durante edición y eliminación doble | PG | B | Aprobado | concurrencia |
@@ -62,18 +62,18 @@ PG es PostgreSQL 17.12 descartable. API es PostgREST 14.18 local con JWT fictici
 | E54 | RLS en ambas tablas | PG | B | Aprobado | permisos |
 | E55 | Permisos directos, TRUNCATE y auxiliares | PG | B | Aprobado | permisos + bordes |
 | E56 | Suplantación, parámetros y cruce de historia | API + PG | B | Aprobado | rest + permisos |
-| E57 | XSS al renderizar texto y datos | Chromium local | C | Pendiente | Sin ejecución |
+| E57 | XSS al renderizar texto y datos | Chromium local | C | Aprobado | fichas |
 | E58 | Sanción impide programar y permite notas | PG | B | Aprobado | borrado + adicionales |
 | E59 | Medianas de seis RPC | PG | B | Aprobado | carga |
 | E60 | Planes, índices y bytes | PG | B | Aprobado | carga |
-| E61 | Carga bajo demanda de la interfaz | Chromium local | C | Pendiente | Sin ejecución |
+| E61 | Carga bajo demanda de la interfaz | Chromium local | C | Aprobado | acceso |
 | E62 | Memoria prolongada en navegador | Chromium local | D | Pendiente | Sin ejecución |
 | E63 | Navegación repetida y solicitudes pendientes | Chromium local | D | Pendiente | Sin ejecución |
-| E64 | 360 px claro y oscuro | Chromium local | C | Pendiente | Sin ejecución |
-| E65 | 390 px claro y oscuro | Chromium local | C | Pendiente | Sin ejecución |
-| E66 | 430 px claro y oscuro | Chromium local | C | Pendiente | Sin ejecución |
-| E67 | 1280 px claro y oscuro | Chromium local | C | Pendiente | Sin ejecución |
-| E68 | Teclado, foco, accesibilidad y lector sepia | Chromium local | C | Pendiente | Sin ejecución |
+| E64 | 360 px claro y oscuro | Chromium local | C | Aprobado | visual |
+| E65 | 390 px claro y oscuro | Chromium local | C | Aprobado | visual |
+| E66 | 430 px claro y oscuro | Chromium local | C | Aprobado | visual |
+| E67 | 1280 px claro y oscuro | Chromium local | C | Aprobado | visual |
+| E68 | Teclado, foco, accesibilidad y lector sepia | Chromium local | C | Aprobado | visual + integracion |
 | E69 | Instalación limpia y límites locales | PG | B | Aprobado | instalar |
 | E70 | Fallo intermedio y final con rollback | PG | B | Aprobado | instalar |
 | E71 | Desinstalación vacía y recuperación de registros | PG | B | Aprobado | instalar + recuperar |

@@ -1,4 +1,4 @@
-function iniciarCatalogo(id, el, fichas, cargarEditor, cerrarEditor, lector, biblioteca) {
+function iniciarCatalogo(id, el, fichas, cargarEditor, cerrarEditor, lector, biblioteca, estudio) {
   const raiz=id("catalogoFF"), nav=id("rutasFF"), modal=id("vista");
   const secciones={nuevas:"Publicadas recientemente",recientes:"Actualizadas recientemente",
     completada:"Historias completadas",en_curso:"Historias en curso"};
@@ -129,6 +129,7 @@ function iniciarCatalogo(id, el, fichas, cargarEditor, cerrarEditor, lector, bib
   }
   async function ruta(){
     if(cerrado)return;
+    if(estudio && !estudio.salir()) return;
     const n=++turno;
     detalle++;
     modal.close();
@@ -136,13 +137,15 @@ function iniciarCatalogo(id, el, fichas, cargarEditor, cerrarEditor, lector, bib
     raiz.replaceChildren();
     const [rutaActual,query]=location.hash.split("?");
     const personal=rutaActual==="#biblioteca";
-    const catalogo=personal||rutaActual===inicio;
+    const espacio=rutaActual==="#estudio";
+    const catalogo=espacio||personal||rutaActual===inicio;
     id("editor").hidden=catalogo;
     id("piloto").hidden=catalogo;
     raiz.hidden=!catalogo;
-    for(const a of nav.children)a.classList.toggle("activo",a.hash.split("?")[0]===(personal?"#biblioteca":catalogo?inicio:"#historias"));
+    for(const a of nav.children)a.classList.toggle("activo",a.hash.split("?")[0]===(espacio?"#estudio":personal?"#biblioteca":catalogo?inicio:"#historias"));
     if(!catalogo)return cargarEditor();
     raiz.setAttribute?.("aria-label",personal?"Mi biblioteca":"Catálogo");
+    if(espacio){raiz.setAttribute("aria-label","Estudio de escritores");return estudio.mostrar(raiz,query);}
     if(personal)return biblioteca.mostrar(raiz,abrir);
     nav.firstElementChild.href=location.hash;
     const params=Object.fromEntries(new URLSearchParams(query));
@@ -193,6 +196,7 @@ function iniciarCatalogo(id, el, fichas, cargarEditor, cerrarEditor, lector, bib
   window.addEventListener("hashchange",ruta);
   return {ruta,cerrar(){
     cerrado=true;turno++;detalle++;
+    estudio?.salir(true);
     biblioteca?.cerrar();
     lector?.cerrar();
     window.removeEventListener("hashchange",ruta);
