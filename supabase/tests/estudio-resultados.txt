@@ -1,0 +1,46 @@
+E69–72 instalación, fallos, duplicado, reversión y reinstalación OK 27
+Permisos, identidad, aislamiento, validaciones, panel y páginas OK
+E73–80 flujo acumulativo 1–8 con etapa 9 instalado OK
+Quill, calendario UTC, estadísticas, bloqueos, moderación y versiones OK
+PostgREST 6 RPC, anónimo, JWT caducado, común, administrador, suplantación y escritura OK
+E35–40/E49–53 CRUD, cuenta ajena, 8 bloqueos observados y edición independiente OK
+Sanción, borrado restringido, desvinculación, meta neta negativa y dos carreras por FK OK
+Metas vencidas, indicador de error, edición, sanción y revocación OK
+Recuperación lógica de dos registros versionados, huellas idénticas OK
+Bordes de bytes, tipos, intervalo, edición incompleta, orden y grants OK
+Topes concurrentes por obra 200/20 y por autor 1000/100, paginación sin repetidos OK
+CARGA {"n":2,"size":{"total":679936,"indices":368640},"medianas":{"resumen":0.31,"obras":0.32,"apuntes":0.46,"objetivos":2.33,"actividad":0.72,"estadisticas":18.73},"plans":[[0.02,["ff9_orden"]],[0.022,[]],[2.232,[]]]}
+CARGA {"n":20,"size":{"total":2293760,"indices":1105920},"medianas":{"resumen":0.61,"obras":0.3,"apuntes":0.55,"objetivos":2.34,"actividad":0.81,"estadisticas":18.32},"plans":[[0.023,["ff9_orden"]],[0.016,["ff9_metas"]],[2.316,[]]]}
+CARGA {"n":100,"size":{"total":10305536,"indices":4743168},"medianas":{"resumen":0.55,"obras":0.34,"apuntes":0.45,"objetivos":2.39,"actividad":0.76,"estadisticas":18.52},"plans":[[0.046,["ff9_orden"]],[0.017,["ff9_metas"]],[2.161,[]]]}
+OK permisos, revisión, publicación, sanción, capítulos, retirada y 4 bloqueos verificados
+fanfic 0
+OK validación, RLS, propiedad, versión, edición concurrente con borrado, sanción, cascada y API anterior
+fichas-db 0
+OK permisos, imágenes y enlaces inválidos, límite, dos conexiones, versiones, compatibilidad, aprobación y orden
+capitulos-db 0
+OK inicio 1 publicado false versión 7
+OK inicio 1 publicado true versión 5
+OK inicio 0 publicado false versión 7
+OK inicio 0 publicado true versión 5
+capitulos-orden --instalada 0
+OK permisos, revisión, corrección, rechazo, aprobación concurrente
+OK denuncias, avisos, UTC, cola, concurrencia, sanciones, retirada y recuperación
+publicacion-db 0
+OK autor, revisor, usuario común y anónimo. RLS de historias normal y ampliada.
+OK sanción y programación en ambos órdenes, SKIP LOCKED y ejecución antes de sanción
+publicacion-acceso 0
+Chromium OK 360
+Chromium OK 390
+Chromium OK 430
+Chromium OK 1280
+Tres temas OK 360
+Tres temas OK 390
+Tres temas OK 430
+Tres temas OK 1280
+Chromium OK · progreso, controles, catálogo, usuarios y acceso directo
+Regresión 1–7 sobre esquema 8 OK
+Instalación 1–8, fallos parcial/final, recuperación y duplicado OK
+4 carreras con bloqueo observado y rechazo de versión OK
+Aislamiento, bloqueos, moderación, retirada, lector, catálogo y seguimiento OK
+B17 OK 1392
+B25 OK 499 → 500, simultánea obsoleta, 501 rechazada, duplicado inocuo
