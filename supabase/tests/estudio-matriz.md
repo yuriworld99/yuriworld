@@ -92,3 +92,17 @@ PG es PostgreSQL 17.12 descartable. API es PostgREST 14.18 local con JWT fictici
 - Con los requisitos de --ui, usar ESTUDIO_D=mem, export o general en tres clústeres separados. En Chromium local, 200 viajes de ida y vuelta tras calentamiento, heap GC 3452468 → 3740376 bytes, DOM 404, 141 listeners, 2 temporizadores al final. Tras otras 20 interrupciones, 3745508 bytes y cero solicitudes pendientes. No demuestra estabilidad indefinida.
 - Exportación Markdown de 24 capítulos en dos lotes, 4331676 bytes en 192 ms. Texto hostil escapado, nombre saneado, sin segunda descarga con JWT caducado. Dos autores con 20 capítulos extensos adicionales cada uno, estadísticas en 96 y 101 ms, 187 bytes por respuesta serializada. Valores orientativos locales.
 - La edición actual conserva el vínculo al enviar null. Propuesta pendiente de autorización independiente: acción explícita de quitar con versión obligatoria y validación de propiedad en la misma transacción. Mantener la semántica actual para conservar y reemplazar. No se cambia el contrato instalado.
+
+## D.1 · extensión independiente de E01–E80
+Se implementa la propuesta de D en la migración local 580ffc64485381f3f023fcaaf03af030a4dc8a902f514c568fdb6f5fddcadf42. Sin instalación remota.
+
+| Caso | Evidencia local aprobada |
+|---|---|
+| V01 | estudio.cjs · cuatro tipos sin vínculo, asociación, cambio y editar con null |
+| V02 | estudio.cjs · desvincular, comparar campos y reasociar |
+| V03 | estudio.cjs · otra historia, otro escritor y versión antigua |
+| V04 | estudio.cjs · dos desvinculaciones sobre la misma versión |
+| V05 | estudio.cjs · borrar apunte durante desvinculación |
+| V06 | estudio.cjs · borrado de capítulo frente a desvinculación |
+| V07 | estudio-ui.cjs · conservar selección y edición al resolver conflicto explícitamente |
+| V08 | estudio-ui.cjs · cuatro tipos, desconexión y guardado explícito, captura desvincular-390 |

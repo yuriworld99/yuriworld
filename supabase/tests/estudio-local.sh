@@ -2,6 +2,7 @@
 # Desde la raíz. Node con pg, PostgreSQL 17 y PostgREST. Chromium y Playwright para --regresion.
 set -euo pipefail
 sha256sum -c supabase/tests/estudio-historicas.sha256
+echo '580ffc64485381f3f023fcaaf03af030a4dc8a902f514c568fdb6f5fddcadf42  supabase/migrations/20261219210000_fanfic_estudio.sql' | sha256sum -c -
 unset PGPORT DATABASE_URL PGHOSTADDR PGSERVICE PGSERVICEFILE PGPASSWORD PGOPTIONS
 tmp=$(mktemp -d /tmp/ff9.XXXXXXXX)
 export PGPORT=5432 PGHOST="$tmp" PGDATABASE=etapa45 PGUSER=postgres

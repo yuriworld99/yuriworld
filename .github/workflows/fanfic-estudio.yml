@@ -23,7 +23,7 @@ jobs:
           git rev-parse HEAD
           test "$(wc -l < supabase/tests/estudio-historicas.sha256)" -eq 12
           sha256sum -c supabase/tests/estudio-historicas.sha256
-          echo '21489a958329048961fdb1e573cb2ef233060667dd75777f848d4fa904641915  supabase/migrations/20261219210000_fanfic_estudio.sql' | sha256sum -c -
+          echo '580ffc64485381f3f023fcaaf03af030a4dc8a902f514c568fdb6f5fddcadf42  supabase/migrations/20261219210000_fanfic_estudio.sql' | sha256sum -c -
           test "$(grep -c '^| E[0-9][0-9] ' supabase/tests/estudio-matriz.md)" -eq 80
       - uses: actions/setup-node@v5
         with:

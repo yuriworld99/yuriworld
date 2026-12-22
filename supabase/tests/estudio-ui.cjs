@@ -124,16 +124,20 @@ async function fichas(){
  await abrir(a);await abrir(b);
  await campo(a,'Nombre o título').fill('Carta');
  await campo(b,'Nombre o título').fill('Mi versión');
+ const sinCap=p=>campo(p,'Capítulo asociado').selectOption({label:'Sin capítulo asociado'});
+ await sinCap(b);
  await click(a,'Guardar');await guardado(a);
  await click(b,'Guardar');
  await btn(b,'Conservar mi edición sobre la versión 2').waitFor();
  assert.equal(await campo(b,'Nombre o título').inputValue(),'Mi versión');
+ assert.equal(await campo(b,'Capítulo asociado').inputValue(),'');
  assert((await form(b).locator('pre').innerText()).includes('Carta'));
  assert.equal((await q("select version from fanfic_apuntes where titulo='Carta'")).rows[0].version,'2');
  await foto(b,'conflicto-1280');
  await click(b,'Conservar mi edición sobre la versión 2');
  await campo(b,'Orden').fill('20');await click(b,'Guardar');await guardado(b);
  await ver(b,'Mi versión');
+ assert.equal((await q("select capitulo_id from fanfic_apuntes where titulo='Mi versión'")).rows[0].capitulo_id,null);
  await abrir(a,0);await abrir(b,0);
  await campo(a,'Nombre o título').fill('Carta final');await campo(b,'Nombre o título').fill('Faro final');
  await Promise.all([click(a,'Guardar'),click(b,'Guardar')]);await guardado(a);await guardado(b);
@@ -145,6 +149,7 @@ async function fichas(){
  await click(b,'Cancelar');
  await abrir(a);
  await campo(a,'Nombre o título').fill('Recuerdo');
+ await campo(a,'Capítulo asociado').selectOption(cap);
  A.offline(true);await click(a,'Guardar');await form(a).getByText(/Sin conexión/).waitFor();
  assert.equal(await campo(a,'Nombre o título').inputValue(),'Recuerdo');
  A.offline(false);await click(a,'Guardar');await guardado(a);
@@ -156,7 +161,20 @@ async function fichas(){
   await listo(a);await click(a,'Crear ficha');await campo(a,'Nombre o título').fill(tipo);
   await campo(a,{personaje:'Motivaciones',lugar:'Contexto',hito:'Fecha narrativa'}[tipo]).fill('Primavera');
   if(tipo==='personaje')await foto(a,'personaje-390');
+  await campo(a,'Capítulo asociado').selectOption(cap);
   await click(a,'Guardar');await guardado(a);await ver(a,tipo);
+  await abrir(a);await campo(a,'Nombre o título').waitFor();
+  assert.equal(await campo(a,'Capítulo asociado').inputValue(),cap);
+  await sinCap(a);
+  if(tipo==='personaje'){
+   await foto(a,'desvincular-390');
+   A.offline(true);await click(a,'Guardar');await form(a).getByText(/Sin conexión/).waitFor();
+   assert.equal(await campo(a,'Capítulo asociado').inputValue(),'');A.offline(false);
+  }
+  await click(a,'Guardar');await guardado(a);
+  const fila=(await q('select capitulo_id,datos,version from fanfic_apuntes where titulo=$1',[tipo])).rows[0];
+  assert.equal(fila.capitulo_id,null);assert.equal(fila.version,'2');
+  assert(Object.values(fila.datos).includes('Primavera'));
  }
  console.log('E57 XSS, notas, dos sesiones, versiones, orden, pérdida de conexión, eliminación y tipos OK');
  await ir(a,'objetivos',h);await click(a,'Nuevo objetivo');

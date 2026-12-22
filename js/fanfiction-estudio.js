@@ -335,6 +335,7 @@ function iniciarEstudio(el, usuario, cerrarSesion) {
               el(aviso,"pre",detalle.join("\n"));
               boton(aviso,"Conservar mi edición sobre la versión "+remoto.version,()=>{
                 version=remoto.version;
+                if(k==="apuntes")Object.assign(r,remoto);
                 aviso.textContent="Revisá tus cambios y pulsá Guardar para confirmarlos.";
                 vista.sucio=true;
               });
@@ -395,17 +396,29 @@ function iniciarEstudio(el, usuario, cerrarSesion) {
             const texto=campo(p,"Descripción o texto privado","textarea",r?.contenido);texto.rows=6;
             const datos={};
             for(const [k,label] of Object.entries(extra[tipo]))datos[k]=campo(p,label,k==="fecha"?"text":"textarea",r?.datos[k]);
-            const opciones={"":"Sin capítulo"};
+            const opciones={"":"Sin capítulo asociado"};
             for(const c of caps)opciones[c.id]=c.orden+". "+c.titulo;
             if(r?.capitulo_id&&!opciones[r.capitulo_id])opciones[r.capitulo_id]="Capítulo no disponible";
-            if(r?.capitulo_id)delete opciones[""];
             const cap=elegir(p,"Capítulo asociado",r?.capitulo_id||"",opciones);
             const orden=campo(p,"Orden","number",r?.orden??0);orden.min=0;orden.max=1000000;orden.required=true;
             el(p,"small","Texto hasta 16 KiB. Datos adicionales hasta 4 KiB. Si borrás el capítulo se conservará esta ficha.");
             return ()=>{
               if(new TextEncoder().encode(texto.value).length>16384)throw Error("El texto supera 16 KiB.");
-              return {p_titulo:nombre.value.trim(),p_tipo:tipo,p_contenido:texto.value,p_orden:Number(orden.value),
-                p_capitulo:cap.value||null,p_datos:Object.fromEntries(Object.entries(datos).map(([k,x])=>[k,x.value]))};
+              const quitar=r?.capitulo_id&&!cap.value;
+              const cambios={p_tipo:tipo,p_capitulo:cap.value||null};
+              if(quitar)cambios.p_accion="desvincular";
+              // Al quitar solo el vínculo evitamos normalizar campos que no se editaron.
+              if(!quitar||nombre.value!==r.titulo)cambios.p_titulo=nombre.value.trim();
+              if(!quitar||texto.value!==r.contenido.replace(/\r\n?/g,"\n"))cambios.p_contenido=texto.value;
+              if(!quitar||Number(orden.value)!==r.orden)cambios.p_orden=Number(orden.value);
+              for(const [k,x] of Object.entries(datos)){
+                if(!quitar||x.value!==(r.datos[k]??"")){
+                  cambios.p_datos??={...r?.datos};
+                  cambios.p_datos[k]=x.value;
+                }
+              }
+              if(!quitar)cambios.p_datos??={};
+              return cambios;
             };
           });
         }catch(e){estado.textContent=mensaje(e);}finally{cargando=nuevo.disabled=false;}

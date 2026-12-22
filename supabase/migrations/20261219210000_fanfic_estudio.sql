@@ -209,6 +209,13 @@ begin
  elsif p_accion='editar' and p_titulo is not null and p_contenido is not null and p_datos is not null and p_orden is not null then
  update public.fanfic_apuntes set titulo=p_titulo,contenido=p_contenido,datos=p_datos,capitulo_id=coalesce(p_capitulo,capitulo_id),orden=p_orden
  where id=p_id and autor_id=u and historia_id=p_historia and version=p_version and (p_tipo is null or tipo=p_tipo) returning * into r;
+ -- El cliente anterior conserva el vínculo con editar + NULL.
+ elsif p_accion='desvincular' and p_capitulo is null then
+ update public.fanfic_apuntes set capitulo_id=null,
+   titulo=coalesce(p_titulo,titulo),contenido=coalesce(p_contenido,contenido),
+   datos=coalesce(p_datos,datos),orden=coalesce(p_orden,orden)
+ where id=p_id and autor_id=u and historia_id=p_historia and version=p_version
+   and capitulo_id is not null and (p_tipo is null or tipo=p_tipo) returning * into r;
  elsif p_accion='ordenar' then
  update public.fanfic_apuntes set orden=p_orden where id=p_id and autor_id=u and historia_id=p_historia and version=p_version returning * into r;
  elsif p_accion='eliminar' then

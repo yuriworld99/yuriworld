@@ -165,8 +165,23 @@ async function concurrencia(){
   const a=await call(A,h,'crear',null,null,tipo,'Idea','Texto',datos);
   assert.deepEqual((await call(A,h,'ver',a.id)).datos,datos);
   assert.equal((await call(A,h,'listar',null,null,tipo)).length,1);
-  await call(...eliminar(a));
+  assert.equal(a.capitulo_id,null);
+  const modificar=(v,cap)=>call(A,h,'editar',a.id,v,tipo,a.titulo,a.contenido,datos,cap,7);
+  const quitar=[A,h,'desvincular',a.id,4];
+  const inicial=await modificar(1,b);assert(inicial.capitulo_id);
+  const cambiado=await modificar(2,c);
+  assert.notEqual(cambiado.capitulo_id,inicial.capitulo_id);
+  const previo=await modificar(3,null);
+  assert.equal(previo.capitulo_id,cambiado.capitulo_id);
+  await fail(modificar(4,id(24)),/foreign key/);
+  await login(2);await fail(call(...quitar),/Acceso/);await login(1);
+  await fail(call(A,h,'desvincular',a.id,3),/desactualizada/);
+  const libre=await carrera(()=>call(...quitar),()=>dos(...quitar),/desactualizada/);
+  assert.deepEqual(libre,{...previo,capitulo_id:null,version:5,updated_at:libre.updated_at});
+  assert.equal((await modificar(5,c)).capitulo_id,previo.capitulo_id);
+  await carrera(()=>call(A,h,'eliminar',a.id,6),()=>dos(A,h,'desvincular',a.id,6),/desactualizada/);
  }
+ console.log('D.1 cuatro tipos, vínculo, conservación, cruce y ocho carreras OK');
  console.log('E35–40/E49–53 CRUD, cuenta ajena, 8 bloqueos observados y edición independiente OK');
 }
 async function borrado(){
@@ -179,6 +194,15 @@ async function borrado(){
  const borrar=v=>val("fanfic_ficha('eliminar',$1,$2)",[d,v]);
  await fail(val("fanfic_gestion('programar',$1,1,null,$2,now()+interval '1 day')",[d,id(1)]),/restringida/);
  const n=await call(A,d,'crear',null,null,'personaje','Ana','Viaje',{motivacion:'Escribir'},cap);
+ await q("reset role");
+ await q("insert into fanfic_capitulos(id,historia_id,titulo,orden,contenido) values($1,$2,'Carrera',2,'Ensayo')",[id(26),d]);
+ await login(1);
+ const ficha=await call(A,d,'crear',null,null,'nota','Capítulo','Texto',{},id(26));
+ await carrera(async()=>{await q('reset role');return q('delete from fanfic_capitulos where id=$1',[id(26)])},
+  ()=>fn(otro,A,d,'desvincular',ficha.id,1),/desactualizada/);
+ await login(1);
+ assert.equal((await call(A,d,'ver',ficha.id)).capitulo_id,null);
+ await call(A,d,'eliminar',ficha.id,2);
  const g=await call(O,d,...meta.slice(2));
  assert.equal(g.valor_inicial,2);
  await fail(borrar(1),/foreign key/);
