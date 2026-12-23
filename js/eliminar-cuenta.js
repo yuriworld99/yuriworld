@@ -18,7 +18,11 @@
     return;
   }
 
-  const { data: esAdmin } = await supabaseClient.rpc("es_administrador");
+  const { data: esAdmin, error: fallo } = await supabaseClient.rpc("es_administrador");
+  if (fallo || typeof esAdmin !== 'boolean') {
+    aviso.textContent = "No pudimos verificar tus permisos. Volvé a cargar la página.";
+    return;
+  }
   if (esAdmin === true) {
     aviso.textContent = "Las cuentas administradoras no se pueden eliminar desde la web.";
     return;
@@ -26,74 +30,6 @@
 
   aviso.hidden = true;
   contenido.hidden = false;
-
-  function rutaDeUrl(url) {
-    if (!url) return null;
-    const marca = "/storage/v1/object/public/";
-    const inicio = url.indexOf(marca);
-    if (inicio === -1) return null;
-
-    const resto = url.slice(inicio + marca.length).split("?")[0];
-    const barra = resto.indexOf("/");
-    if (barra === -1) return null;
-
-    return {
-      espacio: resto.slice(0, barra),
-      ruta: decodeURIComponent(resto.slice(barra + 1))
-    };
-  }
-
-  async function juntarArchivos() {
-    const urls = [];
-
-    const { data: perfil } = await supabaseClient
-      .from("profiles")
-      .select("avatar_url, banner_url")
-      .eq("id", sesion.user.id)
-      .maybeSingle();
-    if (perfil) {
-      urls.push(perfil.avatar_url, perfil.banner_url);
-    }
-
-    const { data: recomendaciones } = await supabaseClient
-      .from("recomendaciones")
-      .select("portada_url")
-      .eq("user_id", sesion.user.id);
-    (recomendaciones || []).forEach(function (fila) {
-      urls.push(fila.portada_url);
-    });
-
-    const { data: publicaciones } = await supabaseClient
-      .from("publicaciones")
-      .select("imagen_url, rec_portada_url")
-      .eq("user_id", sesion.user.id);
-    (publicaciones || []).forEach(function (fila) {
-      urls.push(fila.imagen_url, fila.rec_portada_url);
-    });
-
-    return urls;
-  }
-
-  async function borrarArchivos(urls) {
-    const porEspacio = {};
-
-    urls.forEach(function (url) {
-      const datos = rutaDeUrl(url);
-      if (!datos) return;
-      if (!porEspacio[datos.espacio]) porEspacio[datos.espacio] = [];
-      if (!porEspacio[datos.espacio].includes(datos.ruta)) {
-        porEspacio[datos.espacio].push(datos.ruta);
-      }
-    });
-
-    for (const espacio of Object.keys(porEspacio)) {
-      try {
-        await supabaseClient.storage.from(espacio).remove(porEspacio[espacio]);
-      } catch (error) {
-        console.error("No se pudieron borrar algunos archivos:", error);
-      }
-    }
-  }
 
   async function quitarAvisos() {
     try {
@@ -109,6 +45,7 @@
 
   formulario.addEventListener("submit", async function (evento) {
     evento.preventDefault();
+    if (boton.disabled) return;
 
     const password = document.getElementById("password").value;
     const palabra = document.getElementById("palabra").value.trim().toUpperCase();
@@ -125,39 +62,58 @@
     boton.disabled = true;
     mostrar("Comprobando tu contraseña...", "");
 
-    const { error: errorClave } = await supabaseClient.auth.signInWithPassword({
-      email: sesion.user.email,
-      password: password
-    });
-
-    if (errorClave) {
-      mostrar("La contraseña no es correcta.", "error");
-      boton.disabled = false;
-      return;
-    }
-
-    mostrar("Borrando tus archivos...", "");
+    const uid = sesion.user.id;
+    let operation;
+    let confirmada = false;
     try {
-      await borrarArchivos(await juntarArchivos());
-    } catch (error) {
-      console.error("Error al juntar archivos:", error);
-    }
+      const actual = await supabaseClient.auth.getUser();
+      if (actual.error || actual.data?.user?.id !== uid) throw Error();
+      const acceso = await supabaseClient.auth.signInWithPassword({
+        email: sesion.user.email, password
+      });
+      if (acceso.error || acceso.data?.user?.id !== uid || !acceso.data.session?.access_token) {
+        mostrar("No se pudo confirmar la contraseña de esta cuenta.", "error");
+        boton.disabled = false;
+        return;
+      }
+      operation = crypto.randomUUID();
+      mostrar("Verificando las dependencias de tu cuenta…", "");
 
-    mostrar("Eliminando tu cuenta...", "");
-    const { error } = await supabaseClient.rpc("eliminar_mi_cuenta");
-
-    if (error) {
-      console.error("Error al eliminar la cuenta:", error);
-      mostrar("No se pudo eliminar la cuenta. Escribinos al correo de contacto y lo resolvemos.", "error");
-      boton.disabled = false;
+      // Sin alternativa destructiva si el servicio de bajas no está disponible.
+      const { data, error } = await supabaseClient.functions.invoke("baja-segura", {
+        headers: { Authorization: "Bearer " + acceso.data.session.access_token },
+        body: { expected: uid, operation }
+      });
+      if (!error && data?.operation === operation && data.status === "blocked") {
+        mostrar("La cuenta tiene dependencias pendientes. Resolvé tus obras, equipos y tareas antes de solicitar la baja.", "error");
+        boton.disabled = false;
+        return;
+      }
+      if (error || data?.operation !== operation || data.status !== "deleted") {
+        mostrar("No pudimos confirmar la baja. No repitas la operación. Conservá esta referencia para soporte: " + operation, "error");
+        return;
+      }
+      confirmada = true;
+      const local = await supabaseClient.auth.getSession();
+      if (!local.error && local.data?.session?.user?.id === uid) {
+        await quitarAvisos();
+        const vigente = await supabaseClient.auth.getSession();
+        if (vigente.data?.session?.user?.id === uid) {
+          const salida = await supabaseClient.auth.signOut({ scope: "local" });
+          if (salida.error) throw salida.error;
+        }
+      }
+    } catch {
+      if (confirmada) {
+        contenido.hidden = true;
+        mostrar("La cuenta se eliminó. No se pudo cerrar la sesión local. Cerrá la sesión en este dispositivo.", "error");
+        return;
+      }
+      mostrar(operation ? "No pudimos verificar la baja. No repitas la operación. Referencia para soporte: " + operation :
+        "La sesión cambió o no está disponible. Volvé a iniciar sesión.", "error");
       return;
-    }
-
-    await quitarAvisos();
-    try {
-      await supabaseClient.auth.signOut({ scope: "local" });
-    } catch (errorSalida) {
-      console.error(errorSalida);
+    } finally {
+      document.getElementById("password").value = "";
     }
 
     contenido.hidden = true;

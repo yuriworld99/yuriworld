@@ -27,6 +27,7 @@ const {Client}=require('pg'),fs=require('fs'),path=require('path')
 function read(p){return fs.readFileSync(p,'utf8').replace(/^\\set.*$/gm,'').replace(/^\\ir (.*)$/gm,(_,f)=>read(path.resolve(path.dirname(p),f)))}
 ;(async()=>{let c=new Client({database:'postgres'});await c.connect();await c.query('create database etapa45');await c.end();c=new Client();await c.connect();await c.query(read('supabase/tests/catalogo-ci.sql').replace(" 'etapa45'"," 'etapa45'"));await c.end()})().catch(e=>{console.error(e.message,e.where);process.exit(1)})
 JS
+if [[ ${1:-} == --baja ]];then node supabase/tests/baja.cjs;exit;fi
 if [[ ${1:-} == --ui || ${1:-} == --general ]]; then
   : "${SDK_FILE:?Indicá el SDK JS local de Supabase}"
 export PGRST_SERVER_HOST=127.0.0.1 PGRST_SERVER_PORT=3456 PGRST_DB_ANON_ROLE=anon

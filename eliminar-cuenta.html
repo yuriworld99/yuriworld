@@ -28,6 +28,7 @@
       </ul>
       <p>También se borran los comentarios y reposts de otras personas que estén dentro de tus publicaciones.</p>
 
+      <p>Antes de continuar, resolvé tus obras, equipos y tareas pendientes. Las contribuciones históricas pueden conservarse sin el vínculo a tu cuenta.</p>
       <form id="form-eliminar">
         <label for="password">Tu contraseña</label>
         <input type="password" id="password" autocomplete="current-password" required>
@@ -39,7 +40,7 @@
       </form>
     </div>
 
-    <p id="mensaje" class="mensaje"></p>
+    <p role="status" id="mensaje" class="mensaje"></p>
     <p class="enlace-secundario"><a href="foro.html">Cancelar y volver a la comunidad</a></p>
   </main>
 
@@ -47,7 +48,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/supabase.js?v=4"></script>
-  <script src="js/eliminar-cuenta.js"></script>
+  <script src="js/eliminar-cuenta.js?v=2"></script>
   <script src="js/tema.js"></script>
 </body>
 </html>
