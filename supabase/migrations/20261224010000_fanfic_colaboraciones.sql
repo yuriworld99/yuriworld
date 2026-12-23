@@ -31,6 +31,14 @@ begin
  return auth.uid();
 end $$;
 revoke all on function public.ff10_actor from public,anon,authenticated;
+-- Misma elegibilidad que el catálogo y el módulo social.
+create function public.ff10_visible(k uuid) returns boolean language sql stable set search_path='' as $$
+ select exists(select from public.fanfic_historias h join public.fanfic_capitulos c on c.historia_id=h.id
+  where h.id=k and h.visibilidad='publicada' and (h.publicada_el is null or h.publicada_el<=now())
+  and h.ficha->'derivada'='true'::jsonb and c.estado='publicado' and not c.moderado
+  and c.id is distinct from h.destino and (c.publicado_el is null or c.publicado_el<=now()))
+$$;
+revoke all on function public.ff10_visible from public,anon,authenticated;
 create function public.ff10_rol(h uuid,u uuid) returns text language sql stable set search_path='' as $$
  select case when s.autor_id=u then 'propietario' else m.rol end
  from public.fanfic_equipos e join public.fanfic_historias s on s.id=e.obra
@@ -96,7 +104,7 @@ begin
   if (select count(*) from public.fanfic_invitaciones where obra=h)>=5000 then raise exception 'Revisá el archivo de invitaciones';end if;
   if a='invitar' then perform public.ff10_acceso(h,'propietario'); m:=v;
   else
-   if not exists(select from public.fanfic_equipos e join public.fanfic_historias s on s.id=e.obra where obra=h and abierto and visibilidad='publicada') then raise exception 'Solicitudes cerradas';end if;
+   if not exists(select from public.fanfic_equipos e join public.fanfic_historias s on s.id=e.obra where obra=h and abierto and public.ff10_visible(h)) then raise exception 'Solicitudes cerradas';end if;
    v:=o;m:=u;
   end if;
   if not exists(select from public.administradores where user_id=v) or u=v or public.fanfic_social_bloqueo(u,v) or public.ff10_rol(h,m) is not null then raise exception 'Destino inválido';end if;
@@ -110,6 +118,7 @@ begin
   if a='aceptar' then
    m:=case when i.clase='invitar' then i.destino else i.emisor end;
    perform pg_advisory_xact_lock(hashtextextended(m::text,11));
+   if i.clase='solicitar' and (not public.ff10_visible(h) or not exists(select from public.fanfic_equipos where obra=h and abierto)) then raise exception 'Solicitudes cerradas';end if;
    if not exists(select from public.administradores where user_id=m) or m=o or o not in(i.emisor,i.destino) or public.fanfic_social_bloqueo(m,o) then raise exception 'Destino inválido';end if;
    if (select count(*) from public.fanfic_integrantes where obra=h)>=7 or (select count(*) from public.fanfic_integrantes where usuario=m)>=20 then raise exception 'Equipo completo';end if;
    insert into public.fanfic_integrantes values(h,m,i.rol,false);
@@ -331,10 +340,10 @@ begin
  select * into z from public.fanfic_perfiles_literarios where usuario=v and (v=u or visible and not public.fanfic_social_bloqueo(u,v));
  if not found then return null;end if;
  return to_jsonb(z)||jsonb_build_object('obras',(select jsonb_agg(s) from
- (select id,titulo from public.fanfic_historias where autor_id=v and visibilidad='publicada' order by id limit 20 offset greatest(0,(p->>'desde')::int)) s),
- 'total',case when z.estadisticas then (select count(*) from public.fanfic_historias where autor_id=v and visibilidad='publicada') end,
+ (select id,titulo from public.fanfic_historias where autor_id=v and public.ff10_visible(id) order by id limit 20 offset greatest(0,(p->>'desde')::int)) s),
+ 'total',case when z.estadisticas then (select count(*) from public.fanfic_historias where autor_id=v and public.ff10_visible(id)) end,
  'creditos',(select jsonb_agg(w) from (select s.id,s.titulo,m.rol from public.fanfic_integrantes m join public.fanfic_historias s on s.id=m.obra
- where m.usuario=v and m.credito and s.visibilidad='publicada' and not public.fanfic_social_bloqueo(s.autor_id,u) order by s.id limit 20 offset greatest(0,(p->>'desde')::int))w),
+ where m.usuario=v and m.credito and public.ff10_visible(s.id) and not public.fanfic_social_bloqueo(s.autor_id,u) order by s.id limit 20 offset greatest(0,(p->>'desde')::int))w),
  'sigo',exists(select from public.fanfic_seguimientos_escritores where usuario_id=u and escritor_id=v));
 end $$;
 revoke all on function public.fanfic_perfil_literario from public,anon,authenticated;
@@ -355,13 +364,13 @@ begin
  return jsonb_build_object('equipos',(select jsonb_agg(x) from (
  select s.id,s.titulo,e.activo,e.abierto,case when s.autor_id=u then 'propietario' else m.rol end rol
  from public.fanfic_historias s left join public.fanfic_equipos e on e.obra=s.id left join public.fanfic_integrantes m on m.obra=s.id and m.usuario=u
- where (s.autor_id=u or m.usuario=u or e.abierto and e.activo and s.visibilidad='publicada') and not public.fanfic_social_bloqueo(u,s.autor_id)
+ where (s.autor_id=u or m.usuario=u or e.abierto and e.activo and public.ff10_visible(s.id)) and not public.fanfic_social_bloqueo(u,s.autor_id)
  order by (s.autor_id=u or m.usuario is not null) desc,s.id limit 20 offset d)x),
  'tareas',(select jsonb_agg(y) from (select t.id,t.obra,t.texto,t.vence from public.fanfic_tareas t
  where t.responsable=u and t.autor<>u and t.estado='pendiente' and public.ff10_rol(t.obra,u) is not null
  and not public.fanfic_social_bloqueo(t.autor,u) order by t.vence,t.id limit 20 offset d)y),
  'avisos',(select jsonb_agg(x) from (select i.*,s.titulo from public.fanfic_invitaciones i join public.fanfic_historias s on s.id=i.obra
- where u in(emisor,i.destino) and emisor is not null and i.destino is not null and not public.fanfic_social_bloqueo(emisor,i.destino)
+ where (i.clase<>'solicitar' or s.autor_id=u or public.ff10_visible(i.obra)) and u in(emisor,i.destino) and emisor is not null and i.destino is not null and not public.fanfic_social_bloqueo(emisor,i.destino)
  and estado='pendiente' and vence>now() order by creado desc limit 20 offset d)x));
  end if;
  r:=public.ff10_acceso(h);

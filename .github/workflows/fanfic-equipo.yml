@@ -18,10 +18,10 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
-      - name: Integridad de las doce migraciones anteriores y del Estudio
+      - name: Integridad de las trece migraciones históricas y colaboraciones
         run: |
           git rev-parse HEAD
-          echo '4ab50b941f2567d1fce3154a6c28fc78a20a3c59bc1b18f1702d36f1a5f8cc7e  supabase/migrations/20261224010000_fanfic_colaboraciones.sql' | sha256sum -c -
+          echo 'e0241ed7d2c1345ee8ccc4c6d8e225c69dcfafc701a0d2c549b3300bb343fcde  supabase/migrations/20261224010000_fanfic_colaboraciones.sql' | sha256sum -c -
           test "$(wc -l < supabase/tests/estudio-historicas.sha256)" -eq 12
           sha256sum -c supabase/tests/estudio-historicas.sha256
           echo '580ffc64485381f3f023fcaaf03af030a4dc8a902f514c568fdb6f5fddcadf42  supabase/migrations/20261219210000_fanfic_estudio.sql' | sha256sum -c -
