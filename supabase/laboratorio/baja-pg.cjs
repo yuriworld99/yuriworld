@@ -1,35 +1,34 @@
-// Sólo para el clúster descartable sin TCP creado por equipo.sh.
-// Conexión dedicada y otra independiente para dejar la copia confirmada antes de Storage.
+// Únicamente el clúster descartable sin TCP de equipo.sh. Una conexión dedicada
+// por operación. El bloqueo de sesión se libera al desconectar y la reserva persiste.
 const {Client}=require('pg')
 const assert=require('node:assert/strict')
-async function local(c){
- assert.match(process.env.PGHOST||'',/^\/tmp\/ff9\.[A-Za-z0-9]{8}$/)
- await c.connect()
- assert.equal((await c.query("select inet_server_addr() is null and current_setting('listen_addresses')='' and current_database()='etapa45' and to_regclass('auth.users_ficticios') is not null ok")).rows[0].ok,true)
-}
+const fail=code=>{throw Error(code)}
 async function exclusive(uid,fn){
- const c=new Client(),journal=new Client()
+ const c=new Client()
  const q=(s,a=[uid])=>c.query(s,a)
+ const one=async(...args)=>{
+  const result=await q(...args)
+  if(result.rowCount!==1)fail('ESTADO')
+  return result.rows[0]
+ }
  try{
-  await local(c);await local(journal)
-  await c.query("begin;set local lock_timeout='1s';set local statement_timeout='4s';set local idle_in_transaction_session_timeout='20s'")
-  if(!(await q('select pg_try_advisory_xact_lock(hashtextextended($1,81)) ok')).rows[0].ok)throw Error('EN_CURSO')
-  const validate=async()=>{
+  assert.match(process.env.PGHOST||'',/^\/tmp\/ff9\.[A-Za-z0-9]{8}$/)
+  await c.connect()
+  assert.equal((await c.query("select inet_server_addr() is null and current_setting('listen_addresses')='' and current_database()='etapa45' and to_regclass('auth.users_ficticios') is not null ok")).rows[0].ok,true)
+  await c.query("set lock_timeout='1s';set statement_timeout='4s';set idle_in_transaction_session_timeout='5s'")
+  if(!(await one('select pg_try_advisory_lock(hashtextextended($1,81)) ok')).ok)fail('EN_CURSO')
+  const transaction=async work=>{
+   await c.query('begin')
+   try{const value=await work();await c.query('commit');return value}
+   catch(e){await c.query('rollback').catch(()=>{});throw e}
+  }
+  const validate=()=>transaction(async()=>{
    for(const table of ['auth.users_ficticios','public.profiles']){
-    if(!(await q('select id from '+table+' where id=$1 for update')).rowCount)throw Error('CUENTA')
+    if(!(await q('select id from '+table+' where id=$1 for update')).rowCount)fail('CUENTA')
    }
-   // Los escritores, obras y miembros no pueden aparecer por FK durante la baja.
    await q('select user_id from public.fanfic_escritores where user_id=$1 for update')
-   if((await q(`select exists(select from public.administradores where user_id=$1)
-    or exists(select from public.fanfic_historias where autor_id=$1)
-    or exists(select from public.fanfic_apuntes where autor_id=$1)
-    or exists(select from public.fanfic_objetivos where autor_id=$1)
-    or exists(select from public.fanfic_integrantes where usuario=$1)
-    or exists(select from public.fanfic_asignaciones where usuario=$1)
-    or exists(select from public.fanfic_invitaciones where $1 in(emisor,destino) and estado='pendiente' and vence>now())
-    or exists(select from public.fanfic_tareas where responsable=$1 and estado='pendiente') blocked`)).rows[0].blocked)throw Error('DEPENDENCIAS')
-   // Seguir también las restricciones directas NO ACTION/RESTRICT no previstas.
-   // Los nombres de los objetos vienen de pg_catalog y se citan en el servidor.
+   if((await one('select laboratorio.dependencias($1) blocked')).blocked)fail('DEPENDENCIAS')
+   if((await q('select from laboratorio.en_vuelo where uid=$1')).rowCount)fail('EN_CURSO')
    const refs=await c.query(`select cardinality(f.conkey) as width,
      format('select 1 from %I.%I where %I=$1 limit 1',ns.nspname,t.relname,att.attname) as probe
     from pg_catalog.pg_constraint f
@@ -39,28 +38,57 @@ async function exclusive(uid,fn){
     where f.contype='f' and f.confdeltype in ('a','r')
     and f.confrelid in ('public.profiles'::regclass,'auth.users_ficticios'::regclass,'public.fanfic_escritores'::regclass)`)
    for(const ref of refs.rows){
-    if(ref.width!==1 || (await q(ref.probe)).rowCount)throw Error('DEPENDENCIAS')
+    if(ref.width!==1 || (await q(ref.probe)).rowCount)fail('DEPENDENCIAS')
    }
-  }
-  let committed=false
-  const result=await fn({
-   commit:async()=>{await c.query("commit");committed=true},
-   validate,
-   exists:async()=>!!(await q('select id from auth.users_ficticios where id=$1 for update')).rowCount,
-   pending:async()=>(await q("select operation,files from laboratorio.bajas where uid=$1 and estado='pendiente'")).rows[0],
-   done:async op=>!!(await q("select 1 from laboratorio.bajas where uid=$1 and operation=$2 and estado='confirmada'",[uid,op])).rowCount,
-   prepare:(op,files)=>journal.query("insert into laboratorio.bajas values($1,$2,'pendiente',$3)",[uid,op,JSON.stringify(files)]),
-   finish:async op=>{
-    await validate()
-    assert.equal((await q('delete from auth.users_ficticios where id=$1')).rowCount,1)
-    assert.equal((await q('select id from public.profiles where id=$1')).rowCount,0)
-    assert.equal((await q("update laboratorio.bajas set estado='confirmada',files=null where uid=$1 and operation=$2 and estado='pendiente'",[uid,op])).rowCount,1)
-   },
-   cancel:async op=>assert.equal((await q("update laboratorio.bajas set estado='restaurada',files=null where uid=$1 and operation=$2 and estado='pendiente'",[uid,op])).rowCount,1)
   })
-  if(!committed)await c.query('commit')
-  return result
- }catch(e){await c.query('rollback').catch(()=>{});throw e}
- finally{await Promise.allSettled([c.end(),journal.end()])}
+  const row="operation,estado,files,kid,floor(extract(epoch from vence)*1000)::float8 as until"
+  return await fn({
+   validate,
+   active:async(sid,aal)=>!!(await q(`select from auth.sesiones_ficticias where user_id=$1 and id=$2
+     and vence>clock_timestamp() and inicio>clock_timestamp()-interval '5 minutes'
+     and (not mfa or $3='aal2')`,[uid,sid,aal])).rowCount,
+   pending:async()=>(await q(`select ${row} from laboratorio.bajas where uid=$1 and estado in ('reservada','pendiente','autorizada')`)).rows[0],
+   done:async op=>!!(await q(`select from laboratorio.bajas where uid=$1 and operation=$2 and estado='confirmada'
+    and files is null and not exists(select from auth.users_ficticios where id=$1)
+    and not exists(select from public.profiles where id=$1)
+    and not exists(select from auth.sesiones_ficticias where user_id=$1)`,[uid,op])).rowCount,
+   reserve:op=>one(`insert into laboratorio.bajas(uid,operation,estado) values($1,$2,'reservada') returning ${row}`,[uid,op]),
+   prepare:(op,{kid,box})=>one(`update laboratorio.bajas set estado='pendiente',kid=$3,files=$4
+    where uid=$1 and operation=$2 and estado='reservada' and vence>clock_timestamp()+interval '5 minutes'`,[uid,op,kid,box]),
+   live:op=>one(`select 1 from laboratorio.bajas where uid=$1 and operation=$2 and estado='pendiente'
+    and vence>clock_timestamp()+interval '5 minutes'`,[uid,op]),
+   arm:op=>one(`update laboratorio.bajas set estado='autorizada',limite=clock_timestamp()+interval '15 seconds'
+    where uid=$1 and operation=$2 and estado='pendiente' and vence>clock_timestamp()
+    and not laboratorio.dependencias($1) and not exists(select from auth.sesiones_ficticias where user_id=$1)`,[uid,op]),
+   disarm:op=>transaction(async()=>{
+    // Si Auth sigue confirmando su transacción, este bloqueo espera su resultado.
+    await one('select from auth.users_ficticios where id=$1 for update')
+    await one('select from public.profiles where id=$1 for update')
+    return one(`update laboratorio.bajas set estado=case when files is null then 'reservada' else 'pendiente' end,limite=null
+      where uid=$1 and operation=$2 and estado in ('reservada','pendiente','autorizada') returning ${row}`,[uid,op])
+   }),
+   cancel:op=>one(`update laboratorio.bajas set estado='restaurada',kid=null,files=null
+    where uid=$1 and operation=$2 and estado in ('reservada','pendiente')`,[uid,op])
+  })
+ }finally{await c.end()}
 }
-module.exports={exclusive}
+// El operador reconcilia únicamente trabajos inactivos. Una operación que aún
+// posee el bloqueo de sesión no puede ser retomada. No se reenvía ninguna baja.
+async function vencidas(query,reconcile){
+ const jobs=await query(`select uid,operation,vence<=clock_timestamp() vencida
+  from laboratorio.bajas where estado in ('reservada','pendiente','autorizada')
+   and (fecha<clock_timestamp()-interval '15 minutes' or vence<=clock_timestamp()+interval '1 hour')
+  order by vence limit 20`)
+ const stats={restauradas:0,confirmadas:0,incidencias:0,vencidas:0}
+ for(const job of jobs.rows){
+  if(job.vencida)stats.vencidas++
+  try{
+   const result=await reconcile(job.uid,job.operation)
+   if(result==='RESTAURADA')stats.restauradas++
+   else if(result==='CONFIRMADA')stats.confirmadas++
+   else stats.incidencias++
+  }catch{stats.incidencias++}
+ }
+ return stats
+}
+module.exports={exclusive,vencidas}

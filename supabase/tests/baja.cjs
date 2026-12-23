@@ -2,7 +2,10 @@
 const {setup,q,db,id}=require('./social.cjs')
 const {baja,recuperar}=require('../laboratorio/baja.cjs')
 const pg=require('../laboratorio/baja-pg.cjs')
-const {randomUUID}=require('node:crypto')
+const {randomUUID,randomBytes,createSecretKey}=require('node:crypto')
+const {vault}=require('../laboratorio/baja-cifrado.cjs')
+const keys=new Map([['test',createSecretKey(randomBytes(32))]])
+const caja=vault('test',keys),issuer='https://auth.example.invalid/auth/v1'
 const a=require('node:assert/strict'),fs=require('fs')
 const uid=i=>'00000000-0000-0000-0000-'+String(i).padStart(12,'0')
 function fixture(i){
@@ -13,7 +16,19 @@ function fixture(i){
  }
  const auth={
   getUser:async()=>({data:{user:{id:user}}}),
-  getClaims:async()=>({data:{claims:{sub:user,role:'authenticated',exp:Date.now()/1000+600,amr:[{method:'password',timestamp:Date.now()/1000-2}]}}})
+  getClaims:async()=>({data:{claims:{iss:issuer,session_id:user,aal:'aal1',aud:'authenticated',sub:user,role:'authenticated',exp:Date.now()/1000+600,amr:[{method:'password',timestamp:Date.now()/1000-2}]}}})
+ }
+ auth.admin={
+  async signOut(token,scope){
+   a.equal(token,'ficticio');a.equal(scope,'global')
+   await q('delete from auth.sesiones_ficticias where user_id=$1',[user])
+   return {error:null}
+  },
+  async deleteUser(u,soft){
+   a.equal(u,user);a.equal(soft,false)
+   const row=await q('delete from auth.users_ficticios where id=$1 returning id',[u])
+   return {data:{user:row.rows[0]},error:null}
+  }
  }
  const store={
   calls:0,busy:false,files,
@@ -21,6 +36,7 @@ function fixture(i){
    a.equal(u,user);a.equal(this.busy,false);this.busy=true
    try{return await fn(this)}finally{this.busy=false}
   },
+  async assertExclusive(){a.equal(this.busy,true)},
   async inventory(){return {data:{storageComplete:true,r2Complete:true,objects:[...files.values()]}}},
   async download(x){return {data:files.get(x.name).bytes}},
   async assertVersion(x){
@@ -40,10 +56,10 @@ function fixture(i){
   },
   async upload(x,bytes,opts){
    a.equal(opts.upsert,false);a.ok(!files.has(x.name))
-   files.set(x.name,{...x,version:x.version+1,shared:false,bytes});return {data:{path:x.name}}
+   files.set(x.name,{...x,version:x.version+1,shared:false,bytes:Buffer.from(bytes)});return {data:{path:x.name}}
   }
  }
- const args={db:pg,auth,expected:user,uid:user,operation,token:'ficticio',store}
+ const args={db:pg,auth,vault:caja,issuer,expected:user,uid:user,operation,token:'ficticio',store}
  return {args,store,auth,run:()=>baja(args),restore:()=>recuperar(args)}
 }
 async function main(){
@@ -53,15 +69,10 @@ async function main(){
   await q(fs.readFileSync(path+fs.readdirSync(path).find(x=>x.endsWith('_fanfic_'+name+'.sql')),'utf8'))
  }
  await q(`create table auth.users_ficticios(id uuid primary key);
- insert into profiles(id) select lpad(i::text,32,'0')::uuid from generate_series(4,35)i;
+ insert into profiles(id) select lpad(i::text,32,'0')::uuid from generate_series(4,99)i;
  insert into auth.users_ficticios select id from profiles;
  alter table profiles add foreign key(id) references auth.users_ficticios on delete cascade;
- create schema laboratorio;
- revoke all on schema laboratorio from public,anon,authenticated;
- create table laboratorio.bajas(uid uuid not null,operation uuid primary key,estado text not null check(estado in ('pendiente','confirmada','restaurada')),files jsonb,check((estado='pendiente')=(files is not null)));
- alter table laboratorio.bajas enable row level security;
- revoke all on laboratorio.bajas from public,anon,authenticated;
- create unique index unica on laboratorio.bajas(uid) where estado='pendiente';
+ ${fs.readFileSync('supabase/laboratorio/baja-fixture.sql','utf8')}
  insert into fanfic_equipos(obra,historia) values('${id(11)}','${id(11)}');
  insert into fanfic_escritores(user_id) values('${id(4)}');
  insert into fanfic_historias(autor_id,titulo) values('${id(4)}','Privada');
@@ -91,7 +102,7 @@ async function main(){
  a.equal((await q('select * from fanfic_contribuciones where actor is null')).rowCount,1)
  a.equal((await q('select * from fanfic_historias')).rowCount,2)
  a.equal(await success.restore(),'CONFIRMADA')
- await a.rejects(success.run,/CUENTA/)
+ await a.rejects(success.run,/SESION/)
  for(const mutation of [x=>x.owner=uid(1),x=>x.shared=true,x=>x.name=uid(11)+'/../x.jpg',x=>x.bucket='ajeno']){
   const f=fixture(11);mutation([...f.store.files.values()][1])
   await a.rejects(f.run,/OBJETO/);a.equal(f.store.calls,0)
@@ -147,8 +158,8 @@ async function main(){
  const running=f.run();await entered
  await a.rejects(fixture(19).run,/EN_CURSO/)
  await q("set lock_timeout='250ms'")
- await a.rejects(()=>q('insert into administradores(user_id) values($1)',[uid(19)]),/lock timeout/)
- await a.rejects(()=>q('insert into fanfic_escritores(user_id) values($1)',[uid(19)]),/lock timeout/)
+ await a.rejects(()=>q('insert into administradores(user_id) values($1)',[uid(19)]),/Cuenta reservada/)
+ await a.rejects(()=>q('insert into fanfic_escritores(user_id) values($1)',[uid(19)]),/Cuenta reservada/)
  release();await running;a.equal(await exists(19),false)
  a.equal((await q('select * from laboratorio.bajas where files is not null')).rowCount,0)
  a.equal((await q('select * from push_local')).rowCount,0)
@@ -167,5 +178,6 @@ async function main(){
  console.log('E13 error SDK y E14 sesión expirada antes de confirmar OK')
  console.log('E10–12 sin sobrescritura, fallo SQL tardío y concurrencia OK')
  await require('./baja-ui.cjs')(fixture)
+ await require('./baja-e2.cjs')({q,uid,fixture,caja,keys})
 }
-main().then(()=>db.end()).catch(e=>{console.error(e.message,e.where);process.exit(1)})
+main().then(()=>db.end()).catch(e=>{console.error(e.stack,e.where);process.exit(1)})
