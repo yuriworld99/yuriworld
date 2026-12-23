@@ -70,3 +70,7 @@
   #rutasFF.fila {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
   #rutasFF a.bib-btn {display:flex;align-items:center;justify-content:center;text-align:center;padding:6px;min-height:44px;overflow-wrap:normal}
 }
+.ff9 .e9-body {overflow-wrap:anywhere}
+.ff9 .ff10-papel {min-height:16rem;max-height:60vh;overflow:auto;background:var(--fondo-suave);border-radius:12px;font-size:1rem}
+.ff9 .ff10-papel .ql-editor {min-height:16rem;height:auto;padding:18px;line-height:1.75}
+.ff9 .ff10-papel img {max-width:100%}
