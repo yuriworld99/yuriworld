@@ -9,6 +9,33 @@ async function run(){
  await q('begin');await a.rejects(()=>q(sql+'select 1/0;'),/division by zero/);await q('rollback');a.equal((await q("select to_regclass('public.fanfic_equipos') t")).rows[0].t,null)
  await q('begin');await q(sql);await q('commit')
  await q('begin');await a.rejects(()=>q(sql),/already exists/);await q('rollback')
+ if(process.env.COPY==='restore'){
+  const {tables,rows,seq}=JSON.parse(fs.readFileSync(process.env.FF10_BACKUP,'utf8'))
+  a.equal(rows.flat().length,59)
+  a.deepEqual(tables,sql.match(/create table public\.\w+/g).map(s=>s.split('.')[1]))
+  await q('begin')
+  await q('insert into fanfic_perfiles_literarios select * from jsonb_populate_recordset(null::fanfic_perfiles_literarios,$1::jsonb)',[JSON.stringify(rows[0])])
+  await a.rejects(()=>q("insert into fanfic_equipos(obra,historia) select k,k from gen_random_uuid() k"),/foreign key/)
+  await q('rollback')
+  a.equal((await q('select * from fanfic_perfiles_literarios')).rowCount,0)
+  await q('begin')
+  await q("insert into profiles select lpad(i::text,32,'0')::uuid from generate_series(4,11)i;insert into administradores(user_id) select lpad(i::text,32,'0')::uuid from generate_series(4,11)i")
+  await q("insert into fanfic_escritores(user_id,habilitado) values('"+id(4)+"',true);update fanfic_escritores set habilitado=true;insert into fanfic_historias(id,autor_id,titulo,visibilidad) values('"+id(13)+"','"+id(4)+"','Control','publicada')")
+  for(const [i,t] of tables.entries()){
+   a.ok((await q("select relrowsecurity and not has_table_privilege('authenticated',oid,'select,insert,update,delete,truncate') and not has_table_privilege('anon',oid,'select,insert,update,delete,truncate') ok from pg_class where oid=$1::regclass",[t])).rows[0].ok)
+   a.match(t,/^fanfic_[a-z_]+$/)
+   await q('insert into '+t+' overriding system value select * from jsonb_populate_recordset(null::'+t+',$1::jsonb)',[JSON.stringify(rows[i])])
+   const result=(await q("select coalesce(jsonb_agg(to_jsonb(x) order by to_jsonb(x)::text),'[]') datos from "+t+" x")).rows[0].datos
+   a.deepEqual(result,rows[i]);console.log(t,result.length)
+  }
+  await q("select setval('fanfic_contribuciones_id_seq',$1,true)",[seq])
+  await q('commit');await login(1)
+  a.equal((await rpc('equipo_consultar')).rol,'propietario')
+  await rpc('editorial_comentar',{accion:'crear',cap:id(23),texto:'Después de recuperar'})
+  await q('reset role')
+  a.ok(Number((await q('select max(id) m from fanfic_contribuciones')).rows[0].m)>Number(seq))
+  console.log('Segundo clúster: recuperación, secuencia y operación posterior OK');return
+ }
  const team='equipo_gestionar',crear={accion:'crear'}
  for(const i of [0,3,2]){await login(i);await deny(team,crear,/permission denied|Solo/)}
  await login(1);await rpc(team,crear);await deny(team,crear,/existente/)
@@ -63,12 +90,19 @@ async function run(){
  console.log('B5 OK')
  const member='integrante_gestionar',transfer='transferencia_gestionar'
  const move={accion:'transferir',usuario:id(2)}
- await deny(transfer,move,/sesión/)
+ await deny(transfer,move,/permission denied/)
+ // Únicamente en el clúster sin TCP. La migración queda cerrada.
+ await q('reset role')
+ const rpcGrants=(await q("select proname,prosecdef,has_function_privilege('authenticated',oid,'execute') allowed,has_function_privilege('anon',oid,'execute') exposed from pg_proc where pronamespace='public'::regnamespace and proname=any($1::text[])",[[...sql.matchAll(/create function public\.(fanfic_\w+)\(/g)].map(m=>m[1])])).rows
+ a.equal(rpcGrants.length,14)
+ for(const f of rpcGrants){a.ok(f.prosecdef&&!f.exposed);a.equal(f.allowed,f.proname!=='fanfic_transferencia_gestionar')}
+ await q('grant execute on function fanfic_transferencia_gestionar to authenticated')
+ await login(1);await deny(transfer,move,/sesión/)
  await q('reset role;begin')
  await a.rejects(()=>q("delete from profiles where id=$1",[id(1)]),/foreign key/);await q('rollback')
  await q('begin');await login(1)
  await rpc(member,{...move,accion:'rol',rol:'coautor'})
- async function fresh(i){await login(i);await q("select set_config('request.jwt.claims',json_build_object('sub',auth.uid(),'amr',json_build_array(json_build_object('method','password','timestamp',extract(epoch from now()))))::text,true)")}
+ async function fresh(i){await login(i);await q("select set_config('request.jwt.claims',json_build_object('sub',auth.uid(),'role','authenticated','exp',floor(extract(epoch from now()))+3600,'amr',json_build_array(json_build_object('method','password','timestamp',extract(epoch from now()))))::text,true)")}
  await fresh(1);await q('savepoint dep');await deny(transfer,move,/dependencias/);await q('rollback to dep')
  await q("reset role;insert into fanfic_escritores(user_id) values('"+id(2)+"');update fanfic_escritores set habilitado=true;delete from fanfic_capitulos where estado='borrador'")
  await fresh(1);const tr=await rpc(transfer,move);await fresh(2);await rpc(transfer,{accion:'aceptar',id:tr})
@@ -78,9 +112,12 @@ async function run(){
  const tables=sql.match(/create table public\.\w+/g).map(s=>s.split('.')[1])
  a.equal(tables.length,10)
  for(const t of tables){
+  const next=sql.slice(sql.indexOf('create table public.'+t+'(')).split(';').slice(1,3).map(s=>s.trim())
+  a.deepEqual(next,['alter table public.'+t+' enable row level security','revoke all on public.'+t+' from public,anon,authenticated'])
   const row=(await q("select relrowsecurity,has_table_privilege('anon',oid,'select,insert,update,delete,truncate') or has_table_privilege('authenticated',oid,'select,insert,update,delete,truncate') exposed from pg_class where relname=$1",[t])).rows[0]
   a.deepEqual(row,{relrowsecurity:true,exposed:false})
  }
+ a.equal((await q("select count(*)::int n from pg_proc where pronamespace='public'::regnamespace and left(proname,5)='ff10_' and not has_function_privilege('anon',oid,'execute') and not has_function_privilege('authenticated',oid,'execute')")).rows[0].n,8)
  const methods=[...sql.matchAll(/create function public\.(fanfic_\w+)\(/g)]
  a.equal(methods.length,14)
  for(const [,m] of methods){
@@ -153,7 +190,7 @@ async function run(){
  const limit=await pair(rpc(inv,p10),rpc(inv,p11,peer),1)
  a.match(limit.find(r=>r.reason).reason.message,/completo/)
  await q("reset role;insert into fanfic_escritores(user_id,habilitado) values('"+id(4)+"',true);update fanfic_escritores set habilitado=true")
- const auth=async(i,c=db)=>{await login(i,c);await c.query("select set_config('request.jwt.claims',json_build_object('sub',auth.uid(),'amr',json_build_array(json_build_object('method','password','timestamp',extract(epoch from now()))))::text,false)")}
+ const auth=async(i,c=db)=>{await login(i,c);await c.query("select set_config('request.jwt.claims',json_build_object('sub',auth.uid(),'role','authenticated','exp',floor(extract(epoch from now()))+3600,'amr',json_build_array(json_build_object('method','password','timestamp',extract(epoch from now()))))::text,false)")}
  await auth(1)
  const send={...move,obra:other,usuario:id(4)}
  const take={accion:'aceptar',obra:other,id:await rpc(transfer,send)}
@@ -326,8 +363,11 @@ async function run(){
  }
  await q('rollback')
  console.log('10k propuestas y transición horaria OK')
+ await require("./equipo-d1.cjs")({q,id,login,rpc,deny,auth,obra,cap})
  const snapshot=async t=>(await q("select coalesce(jsonb_agg(to_jsonb(x) order by to_jsonb(x)::text),'[]') datos from "+t+" x")).rows[0].datos
  const rows=[];for(const t of tables)rows.push(await snapshot(t))
+ a.equal(rows.flat().length,59)
+ if(process.env.FF10_BACKUP)fs.writeFileSync(process.env.FF10_BACKUP,JSON.stringify({tables,rows,seq:(await q('select last_value from fanfic_contribuciones_id_seq')).rows[0].last_value}),{mode:0o600,flag:'wx'})
  await q('begin')
  for(const t of [...tables].reverse())await q('delete from '+t)
  for(const [i,t] of tables.entries()){
@@ -336,6 +376,7 @@ async function run(){
  }
  await q('rollback')
  console.log('Recuperación de filas en diez tablas, comparación JSON OK')
+ await q('reset role;revoke execute on function fanfic_transferencia_gestionar from authenticated')
  if(process.argv.includes("--ui"))await require("./equipo-ui.cjs")(q)
  // next
 }

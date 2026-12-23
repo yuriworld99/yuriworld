@@ -6,14 +6,14 @@ El único punto de entrada es Estudio → Colaboraciones. La ruta #estudio?v=equ
 
 |Rol|Capítulo en borrador|Flujo editorial|Administración|
 |---|---|---|---|
-|Propietario|Todos los de la obra elegible|Edita, revisa y decide propuestas|Equipo, invitaciones, asignaciones, disolución y oferta de transferencia|
+|Propietario|Todos los de la obra elegible|Edita, revisa y decide propuestas|Equipo, invitaciones, asignaciones y disolución. Transferencia bloqueada|
 |Coautor|Asignados y creación con autoasignación|Edita, propone, decide propuestas y solicita revisión|Sinopsis solo en borrador con versión vigente|
 |Editor|Asignados|Edita, propone, decide y revisa|Sin cambio de propiedad|
 |Corrector|Asignados|Comenta y propone|Sin edición directa|
 |Beta|Asignados|Comenta|Sin propuestas|
 |Colaborador|Asignados|Comenta y propone|Sin edición directa|
 
-Los tres primeros roles administran tareas. Todos pueden completar las propias. Nadie aprueba su propia revisión. Aprobar no publica. Cada integrante gestiona su crédito. La baja elimina las asignaciones. Los perfiles son opcionales, y las estadísticas se limitan al recuento visible. El seguimiento usa el circuito social de una obra elegible. Las alertas de invitación y tareas se derivan en la bandeja, sin insertar avisos generales, sin push y sin temporizadores. La actividad se consulta por separado.
+Los tres primeros roles administran tareas. Todos pueden completar las propias. Nadie aprueba su propia revisión. Aprobar no publica. Cada integrante gestiona su crédito. La baja elimina las asignaciones. Los perfiles son opcionales, y las estadísticas optativas agrupan obras, capítulos, valoración media, votos, seguidores y colaboraciones reconocidas sin devolver lectores individuales. El seguimiento usa el circuito social de una obra elegible. Las alertas de invitación y tareas se derivan en la bandeja, sin insertar avisos generales, sin push y sin temporizadores. La actividad se consulta por separado.
 
 ## Datos y límites
 
@@ -21,7 +21,7 @@ La propiedad se deriva de la historia. El equipo bloquea la eliminación en casc
 
 Las transferencias exigen dos administradores habilitados y sin sanción, coautor receptor, obra publicada sin programación, capítulos publicados sin moderación y ausencia de versiones, apuntes y objetivos vinculados. Ambas confirmaciones requieren AMR password o totp de hasta cinco minutos. No se usan claves del propietario. El anterior titular pasa a coautor sin consentimiento público implícito. La oferta caduca en 72 horas. La aceptación se serializa sobre la obra. No hay renovación automática de versiones.
 
-Una historia admite siete integrantes además del titular. Hay topes de diez equipos propios y veinte como integrante. Invitaciones y solicitudes vencen en siete días, con topes diarios de diez y cinco respectivamente. Se admiten quince pendientes por equipo. La paginación normal es de veinte. Se limitan las propuestas pendientes a treinta por capítulo y las tareas pendientes a cien por equipo. Los archivos por obra frenan altas a 5.000 invitaciones, 10.000 entradas por categoría editorial y 50.000 contribuciones, con excepción de eventos para salir, disolver, expulsar o cambiar crédito. No hay purga por antigüedad. Revisar y ampliar o archivar con consentimiento antes de llegar a esos topes. El borrado explícito del capítulo elimina sus dependencias editoriales por FK. No equivale a desasignarlo.
+Una historia admite siete integrantes además del titular. Hay topes de diez equipos propios y veinte como integrante. Invitaciones y solicitudes vencen en siete días, con topes diarios de diez y cinco respectivamente. Se admiten quince pendientes por equipo. La paginación normal es de veinte. Se limitan las propuestas pendientes a treinta por capítulo y las tareas pendientes a cien por equipo. Los archivos por obra frenan altas a 5.000 invitaciones, 10.000 entradas por categoría editorial y 50.000 contribuciones, con excepción de eventos para salir, disolver, expulsar o cambiar crédito. No hay purga por antigüedad. Revisar y ampliar o archivar con consentimiento antes de llegar a esos topes. Al borrar capítulos se retiran asignaciones y el contenido editorial queda desvinculado.
 
 ## Revisión antes de cualquier instalación futura
 
@@ -33,4 +33,16 @@ Una historia admite siete integrantes además del titular. Hay topes de diez equ
 
 ## Reproducción
 
-El workflow fanfic-equipo.yml fija herramientas y hashes. El script equipo.sh genera un clúster sin TCP con directorio temporal exclusivo y PostgREST en loopback para --ui. No acepta un destino remoto. equipo.cjs comprueba el aislamiento antes de utilizar datos sintéticos. equipo-ui.cjs bloquea destinos externos. La prueba de restauración compara filas JSON en la misma estructura descartable. Las pruebas históricas de estudio-local.sh corren separadas de las pruebas sobre el esquema nuevo. Ver equipo-matriz.md.
+El workflow fanfic-equipo.yml fija herramientas y hashes. El script equipo.sh genera un clúster sin TCP con directorio temporal exclusivo y PostgREST en loopback para --ui. No acepta un destino remoto. equipo.cjs comprueba el aislamiento antes de utilizar datos sintéticos. equipo-ui.cjs bloquea destinos externos. La prueba de restauración recrea el esquema y las dependencias ficticias en otro clúster. Las pruebas históricas de estudio-local.sh corren separadas de las pruebas sobre el esquema nuevo. Ver equipo-matriz.md.
+
+## D.1 · Límites y operación
+
+Huella SQL a5c85166fc145c01a8d9be12556a15fdab9858f2ff386164f2d25b25c4b74314. Este archivo sustituye la versión de laboratorio anterior. No está autorizado para instalación.
+
+Disolver archiva pendientes y créditos previos sin trasladar el consentimiento público a otro equipo. Desde Mis equipos se puede exportar texto con la herramienta histórica (sin notas, imágenes ni historial). El titular puede confirmar eliminar_borrador con UUID y versión de un borrador disuelto. La RPC desvincula el archivo editorial y llama a fanfic_ficha dentro de la misma transacción. Un error restaura el vínculo. Una obra publicada sigue requiriendo resolver la propiedad. No se cambia el flujo general de bajas.
+
+La web de bajas impide la baja administrativa y llama a eliminar_mi_cuenta después de intentar eliminar archivos. No hay definición de esta RPC en el repositorio. Antes de producción se debe comprobar el contrato real de Auth y Storage y proteger la comprobación de dependencias antes de retirar archivos, incluso al perder el rol administrativo. No habilitar transferencias sin validar AMR real. La función permanece sin EXECUTE de aplicación. La simulación de AMR usa una concesión de laboratorio exclusivamente sobre el clúster efímero.
+
+La agenda se consulta con tarea_gestionar, acción agenda. Usa vencimientos y las fechas reales de asignación, solicitud de revisión y publicación. No copia objetivos privados. Una propuesta puede agregar al final o sustituir el texto de una operación Delta concreta de hasta 16 KiB. Exige índice, texto original y revisión. Se preservan atributos y otras operaciones. No se fusionan rangos entre bloques.
+
+Reproducir con bash supabase/tests/equipo.sh y las opciones --restore, --general y --ui en ejecuciones separadas. El primer modo reconstruye diez tablas con 59 filas sintéticas, compara JSON y prueba la secuencia en una base nueva. No recupera un proyecto Supabase. La restauración de dependencias de etapas anteriores usa fixtures. La matriz distingue las comprobaciones externas pendientes.

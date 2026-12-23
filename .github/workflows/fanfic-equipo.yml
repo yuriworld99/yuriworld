@@ -21,7 +21,7 @@ jobs:
       - name: Integridad de las trece migraciones históricas y colaboraciones
         run: |
           git rev-parse HEAD
-          echo 'e0241ed7d2c1345ee8ccc4c6d8e225c69dcfafc701a0d2c549b3300bb343fcde  supabase/migrations/20261224010000_fanfic_colaboraciones.sql' | sha256sum -c -
+          echo 'a5c85166fc145c01a8d9be12556a15fdab9858f2ff386164f2d25b25c4b74314  supabase/migrations/20261224010000_fanfic_colaboraciones.sql' | sha256sum -c -
           test "$(wc -l < supabase/tests/estudio-historicas.sha256)" -eq 12
           sha256sum -c supabase/tests/estudio-historicas.sha256
           echo '580ffc64485381f3f023fcaaf03af030a4dc8a902f514c568fdb6f5fddcadf42  supabase/migrations/20261219210000_fanfic_estudio.sql' | sha256sum -c -
@@ -52,6 +52,8 @@ jobs:
       - name: Permisos, carreras, recuperación y navegador del equipo
         run: |
           export SDK_FILE="$NODE_PATH/@supabase/supabase-js/dist/umd/supabase.js"
+          bash supabase/tests/equipo.sh --restore
+          bash supabase/tests/equipo.sh --general
           bash supabase/tests/equipo.sh --ui
           cd capturas-equipo
           test "$(find . -name '*.png' | wc -l)" -eq 8

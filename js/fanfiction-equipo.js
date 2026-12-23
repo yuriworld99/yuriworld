@@ -48,7 +48,7 @@ async function espacioEquipo({params,el,cuerpo,usuario,pedir,db,sesion,vista,est
    const x=datos||{},alias=campo(p,'Alias','text',x.alias),bio=campo(p,'Biografía','textarea',x.bio);
    const tags=campo(p,'Géneros separados por comas','text',x.generos?.join(', ')),skills=campo(p,'Especialidades','text',x.especialidades?.join(', '));
    const visible=campo(p,'Mostrar perfil y obras publicadas en el directorio','checkbox',x.visible);
-   const disponible=campo(p,'Disponible para colaborar','checkbox',x.disponible),stats=campo(p,'Mostrar total de obras publicadas','checkbox',x.estadisticas);
+   const disponible=campo(p,'Disponible para colaborar','checkbox',x.disponible),stats=campo(p,'Mostrar estadísticas de obras, valoraciones, votos, seguidores y colaboraciones','checkbox',x.estadisticas);
    const items=x=>x.value.split(',').map(t=>t.trim()).filter(Boolean);
    accion(p,'Guardar perfil','perfil_literario',()=>({accion:'guardar',revision:x.revision||0,alias:alias.value,bio:bio.value,generos:items(tags),especialidades:items(skills),visible:visible.checked,disponible:disponible.checked,estadisticas:stats.checked}));
   }else if(!datos)return texto(p,'Perfil no disponible.');
@@ -57,7 +57,11 @@ async function espacioEquipo({params,el,cuerpo,usuario,pedir,db,sesion,vista,est
    if(datos.obras?.length)boton(p,datos.sigo?'Dejar de seguir':'Seguir',()=>pedir(db.rpc('fanfic_social',{accion:'escritor',h:datos.obras[0].id,numero:datos.sigo?0:1})));
   }
   if(datos){
-   titulo(p,'Portafolio');if(datos.total!=null)texto(p,'Obras publicadas · '+datos.total);
+   titulo(p,'Portafolio');if(datos.metricas){
+    const grid=caja(p,'e9-dos');
+    for(const [k,label] of Object.entries({obras:'Obras publicadas',capitulos:'Capítulos',media:'Valoración media',votos:'Votos',seguidores:'Seguidores',colaboraciones:'Colaboraciones reconocidas'}))
+     texto(grid,label+' · '+(datos.metricas[k]??'Sin valoraciones'));
+   }
    for(const o of datos.obras||[])enlace(p,o.titulo,'#catalogo?ficha='+o.id);
    if(!datos.obras?.length)texto(p,'Todavía sin obras publicadas.');
    if(datos.creditos?.length)titulo(p,'Créditos autorizados');
@@ -74,6 +78,7 @@ async function espacioEquipo({params,el,cuerpo,usuario,pedir,db,sesion,vista,est
   if(!data.avisos?.length)texto(cuerpo,'No tenés invitaciones pendientes.');
   for(const x of data.avisos||[]){
    const p=caja();titulo(p,x.titulo);texto(p,x.clase+' · '+x.rol+' · '+(x.emisor===usuario?x.destino:x.emisor)+' · Vence '+new Date(x.vence).toLocaleString());
+   if(x.clase==='transferir'){texto(p,'Transferencias deshabilitadas.');continue;}
    for(const a of x.destino===usuario?['aceptar','rechazar']:['cancelar'])accion(p,a,x.clase==='transferir'?'transferencia_gestionar':'invitacion_gestionar',{obra:x.obra,id:x.id,accion:a},true);
   }
   if(data.tareas?.length)titulo(cuerpo,'Tareas recibidas');
@@ -85,7 +90,13 @@ async function espacioEquipo({params,el,cuerpo,usuario,pedir,db,sesion,vista,est
    const p=caja(g);el(p,'small',x.rol||'Convocatoria abierta');titulo(p,x.titulo);
    if(!x.rol){const r=campo(p,'Rol solicitado',roles);accion(p,'Solicitar acceso','invitacion_gestionar',()=>({obra:x.id,accion:'solicitar',rol:r.value}));}
    else if(x.activo)enlace(p,'Abrir equipo',{obra:x.id});
-   else accion(p,'Crear equipo','equipo_gestionar',{obra:x.id,accion:'crear'},true);
+   else {
+    accion(p,'Crear equipo','equipo_gestionar',{obra:x.id,accion:'crear'},true);
+    if(x.activo===false&&x.visibilidad==='borrador'){
+     enlace(p,'Exportar antes de eliminar','#estudio?v=exportar&h='+x.id);
+     accion(p,'Eliminar borrador disuelto · '+x.titulo,'equipo_gestionar',{obra:x.id,accion:'eliminar_borrador',confirmar:x.id,version:x.version},true);
+    }
+   }
   }
   return paginas(Math.max(data.tareas?.length||0,data.equipos?.length||0,data.avisos?.length||0));
  }
@@ -151,16 +162,36 @@ async function espacioEquipo({params,el,cuerpo,usuario,pedir,db,sesion,vista,est
   const n={tareas:'tarea_gestionar',revision:'revision_gestionar',propuesta:'propuesta_gestionar',comentario:'editorial_comentar'}[seccion];
   if(!n)return;
   const lista=await rpc(n,{accion:'lista'});
+  const agenda=tarea?await rpc(n,{accion:'agenda'}):[];
+  if(tarea){
+   const calendario=caja();titulo(calendario,'Agenda compartida');
+   if(!agenda.length)texto(calendario,'Sin fechas compartidas.');
+   for(const x of agenda)texto(calendario,new Date(x.fecha).toLocaleString()+' · '+x.clase+' · '+x.detalle);
+  }
   if(gestor||seccion==='comentario'||seccion==='propuesta'&&data.rol!=='beta'){
-   const p=caja(),txt=campo(p,tarea?'Tarea':seccion==='propuesta'?'Párrafo para agregar al final':'Mensaje','textarea');
+   const p=caja(),txt=campo(p,tarea?'Tarea':seccion==='propuesta'?'Texto sugerido':'Mensaje','textarea');
+   let fragmento;
+   const ops=c.documento?.ops||[{insert:(c.contenido||'')+'\n'}];
+   if(seccion==='propuesta'){
+    const opciones=[['','Agregar al final']];
+    ops.forEach(({insert},i)=>{if(typeof insert==='string'&&insert.trim()&&new TextEncoder().encode(insert).length<=16384)opciones.push([String(i),'Bloque '+(i+1)+' · '+insert.slice(0,65)])});
+    fragmento=campo(p,'Fragmento de la versión '+c.version,opciones);
+    const muestra=el(p,'pre','');
+    fragmento.onchange=()=>{muestra.textContent=fragmento.value===''?'':ops[fragmento.value].insert;txt.value=muestra.textContent};
+   }
    const resp=tarea&&campo(p,'Responsable',miembros),fecha=tarea&&campo(p,'Fecha local','datetime-local');
-   accion(p,tarea?'Asignar tarea':'Enviar',n,()=>({accion:'crear',texto:txt.value,version:c.version,...(tarea?{usuario:resp.value,vence:new Date(fecha.value).toISOString()}:{})}));
+   accion(p,tarea?'Asignar tarea':'Enviar',n,()=>({accion:'crear',texto:txt.value,version:c.version,...(fragmento?.value?{operacion:+fragmento.value,original:ops[fragmento.value].insert}:{}),...(tarea?{usuario:resp.value,vence:new Date(fecha.value).toISOString()}:{})}));
   }
   if(!lista.length)texto(cuerpo,'Todavía no hay entradas.');
   if(tarea)lista.sort((a,b)=>Date.parse(a.vence)-Date.parse(b.vence));
   for(const x of lista){
    const p=caja();el(p,'small',nombre(x.autor)+' · '+x.estado+(x.padre?' · Respuesta':''));
    if(tarea)titulo(p,new Date(x.vence).toLocaleString()+' · '+nombre(x.responsable));
+   if(seccion==='propuesta'){
+    texto(p,'Versión '+x.base+(x.base!==c.version?' · Desactualizada':''));
+    if(x.original!=null){el(p,'strong','Original · bloque '+(x.operacion+1));el(p,'pre',x.original)}
+    el(p,'strong',x.original!=null?'Reemplazo propuesto':'Agregar al final');
+   }
    texto(p,x.texto);
    if(x.estado!=='pendiente')continue;
    const propio=x.autor===usuario;
@@ -169,15 +200,15 @@ async function espacioEquipo({params,el,cuerpo,usuario,pedir,db,sesion,vista,est
    }
    const acciones={tareas:gestor||x.responsable===usuario?['completar']:[],revision:!propio&&(owner||data.rol==='editor')?['aprobar','corregir']:[],
     comentario:gestor||propio?['resolver']:[],propuesta:[...(propio?['retirar']:[]),...(gestor?['aceptar','rechazar']:[])]};
-   for(const a of acciones[seccion])accion(p,a==='aceptar'?'Aceptar y agregar párrafo Yuri/GL':a,n,{accion:a,id:x.id,yuri:a==='aceptar'},true);
-  }return paginas(lista.length);
+   for(const a of acciones[seccion].filter(a=>a!=='aceptar'||x.base===c.version))accion(p,a==='aceptar'?'Aceptar cambio Yuri/GL':a,n,{accion:a,id:x.id,yuri:a==='aceptar'},true);
+  }return paginas(Math.max(lista.length,agenda.length));
  }
  if(data.ficha){
   const p=caja(),s=campo(p,'Sinopsis del borrador','textarea',data.ficha.sinopsis);
   accion(p,'Actualizar sinopsis','equipo_gestionar',()=>({accion:'ficha',version:data.ficha.version,sinopsis:s.value}),true);
  }
  const matriz=caja();titulo(matriz,'Permisos del equipo');
- for(const [r,d] of Object.entries({propietario:'Administrar, publicar y transferir',coautor:'Crear y editar capítulos asignados, tareas',editor:'Editar, revisar y asignar tareas',corrector:'Proponer y comentar',beta:'Leer y comentar',colaborador:'Proponer y comentar'}))texto(matriz,r+' · '+d);
+ for(const [r,d] of Object.entries({propietario:'Administrar y publicar · transferencia bloqueada',coautor:'Crear y editar capítulos asignados, tareas',editor:'Editar, revisar y asignar tareas',corrector:'Proponer y comentar',beta:'Leer y comentar',colaborador:'Proponer y comentar'}))texto(matriz,r+' · '+d);
  texto(matriz,'Cada integrante puede completar sus tareas y decidir sus créditos.');
  const n='integrante_gestionar';
  if(owner){
@@ -198,8 +229,8 @@ async function espacioEquipo({params,el,cuerpo,usuario,pedir,db,sesion,vista,est
    const rol=campo(p,'Nuevo rol',roles,x.rol);
    accion(p,'Cambiar rol y retirar asignaciones',n,()=>({accion:'rol',usuario:x.usuario,rol:rol.value}),true);
    accion(p,'Expulsar',n,{accion:'expulsar',usuario:x.usuario},true);
-   if(x.rol==='coautor')accion(p,'Proponer transferencia','transferencia_gestionar',{accion:'transferir',usuario:x.usuario},true);
+   if(x.rol==='coautor')texto(p,'Transferencias deshabilitadas hasta validar la autenticación reciente.');
   }
  }
- if(owner)boton(cuerpo,'Disolver equipo',async()=>{await rpc(n,{accion:'disolver'});if(vigente())location.hash=url({})},true);
+ if(owner)boton(cuerpo,'Disolver equipo y archivar pendientes',async()=>{await rpc(n,{accion:'disolver'});if(vigente())location.hash=url({})},true);
 }

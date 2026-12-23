@@ -100,7 +100,27 @@ Ejecutar desde la raíz con las versiones y variables del workflow fanfic-equipo
 |C094|360, 390 y 430|OK|
 |C095|1280 y temas|OK|
 |C096|Fallo transaccional y duplicado|OK|
-|C097|Restauración lógica de filas|Parcial · Filas y rollback locales. Sin recreación completa de infraestructura ni secuencias en un segundo clúster.|
+|C097|Dos clústeres, 59 filas, FKs, secuencia y escritura posterior|OK|
 |C098|Históricas 1–4|OK|
 |C099|Históricas 5–9|OK|
-|C100|Regresión general representativa|Parcial · Menú, perfil, recomendación y biblioteca en entorno simulado. No se probó todo YuriWorld.|
+|C100|Regresión general con etapa 10 instalada|Parcial · contratos y navegador aislado. Falta integración con servicios reales.|
+
+## D.1
+
+C071–C076 se ejecutan con un permiso temporal exclusivo del laboratorio que se revoca antes del navegador. La migración bloquea la transferencia.
+
+|Caso|Comprobación|Resultado local|
+|---|---|---|
+|D101|Disolución, archivo y reapertura sin mostrar el hilo anterior|OK|
+|D102|Borrador, versión obsoleta, FK de apunte, eliminación explícita y crédito archivado|OK|
+|D103|Cascada auth.users simulada, bloqueo del titular y baja posterior al traspaso|OK|
+|D104|Cancelación, AMR vencido, bloqueo, baja administrativa y versión privada|OK sintético|
+|D105|Consentimiento, seis agregados, moderación y bloqueo|OK|
+|D106|Agenda, revisión, asignación, vencimiento, programación y revocación|OK|
+|D107|Fragmento alterado, reemplazo exacto y rechazo obsoleto|OK|
+|D108|RLS y revocaciones contiguas al CREATE de cada tabla, 14 RPC y ocho auxiliares|OK|
+|D109|Fallo de instalación, fallo de restauración interrumpida y comparación posterior|OK|
+|D110|Once contratos generales, navegación y avisos simulados|OK en laboratorio|
+|D111|AMR real, eliminación real y servicios externos|No ejecutado. Fuera de autorización|
+
+C100 usa la sesión JWT del PostgREST descartable y Chromium para menú, perfil de biblioteca y recomendaciones. Las tablas de publicaciones, respuestas, me_gusta, seguidores y bloqueos son contratos mínimos. Se compara la configuración de once objetos generales y se ejecutan una denuncia y un aviso con destino local. No se ejercitan servicios de identidad, almacenamiento ni entrega externos.
