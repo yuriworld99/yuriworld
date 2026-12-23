@@ -1,0 +1,83 @@
+name: Fanfiction 10 · Colaboraciones
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+permissions:
+  contents: read
+jobs:
+  colaboraciones:
+    if: >-
+      github.repository == 'yuriworld99/yuriworld' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'fanfic/etapa-10'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Integridad de las doce migraciones anteriores y del Estudio
+        run: |
+          git rev-parse HEAD
+          echo '4ab50b941f2567d1fce3154a6c28fc78a20a3c59bc1b18f1702d36f1a5f8cc7e  supabase/migrations/20261224010000_fanfic_colaboraciones.sql' | sha256sum -c -
+          test "$(wc -l < supabase/tests/estudio-historicas.sha256)" -eq 12
+          sha256sum -c supabase/tests/estudio-historicas.sha256
+          echo '580ffc64485381f3f023fcaaf03af030a4dc8a902f514c568fdb6f5fddcadf42  supabase/migrations/20261219210000_fanfic_estudio.sql' | sha256sum -c -
+          test "$(grep -c '^| E[0-9][0-9] ' supabase/tests/estudio-matriz.md)" -eq 80
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Preparar PostgreSQL y PostgREST sin credenciales externas
+        shell: bash
+        run: |
+          npm install --prefix "$RUNNER_TEMP/deps" --ignore-scripts --no-audit --no-fund pg@8.16.3 playwright@1.56.1 @supabase/supabase-js@2.49.4
+          echo "NODE_PATH=$RUNNER_TEMP/deps/node_modules" >> "$GITHUB_ENV"
+          pgdir=/usr/lib/postgresql/17/bin
+          if [[ ! -x "$pgdir/initdb" ]]; then pgdir=/usr/lib/postgresql/16/bin; fi
+          "$pgdir/postgres" --version
+          echo "$pgdir" >> "$GITHUB_PATH"
+          mkdir "$RUNNER_TEMP/rest"
+          cd "$RUNNER_TEMP/rest"
+          curl -fsSL --retry 2 https://github.com/PostgREST/postgrest/releases/download/v14.18/postgrest-v14.18-linux-static-x86-64.tar.xz | tar -xJ postgrest
+          echo 'e62299f98f67938f754291340b2fc07b69685546e6017b455ef3e776daef45ee  postgrest' | sha256sum -c -
+          echo "$RUNNER_TEMP/rest" >> "$GITHUB_PATH"
+      - name: Seis RPC, permisos, aislamiento, carreras, límites, recuperación y regresión acumulativa
+        run: bash supabase/tests/estudio-local.sh
+      - name: Preparar Chromium para las regresiones históricas
+        run: |
+          "$NODE_PATH/.bin/playwright" install --with-deps chromium
+          echo "CHROMIUM=$(node -p "require('playwright').chromium.executablePath()")" >> "$GITHUB_ENV"
+      - name: Permisos, carreras, recuperación y navegador del equipo
+        run: |
+          export SDK_FILE="$NODE_PATH/@supabase/supabase-js/dist/umd/supabase.js"
+          bash supabase/tests/equipo.sh --ui
+          cd capturas-equipo
+          test "$(find . -name '*.png' | wc -l)" -eq 8
+          sha256sum *.png > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Regresiones históricas de las etapas 1 a 8
+        run: bash supabase/tests/estudio-local.sh --regresion
+      - name: Estudio privado, dos sesiones, exportaciones y ocho vistas del panel
+        run: |
+          export SDK_FILE="$NODE_PATH/@supabase/supabase-js/dist/umd/supabase.js"
+          bash supabase/tests/estudio-local.sh --ui
+          test "$(find capturas-estudio -name 'panel-*.png' | wc -l)" -eq 8
+          cd capturas-estudio
+          sha256sum *.png > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Fase D · bajas, carga, navegación, exportaciones y biblioteca general
+        run: |
+          export SDK_FILE="$NODE_PATH/@supabase/supabase-js/dist/umd/supabase.js"
+          bash supabase/tests/estudio-local.sh --fase-d
+          for modo in mem export general; do
+            ESTUDIO_D="$modo" bash supabase/tests/estudio-local.sh --ui
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          name: colaboraciones-${{ github.event.pull_request.head.sha }}
+          path: capturas-equipo/
+          if-no-files-found: error
+          retention-days: 7
