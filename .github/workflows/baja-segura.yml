@@ -1,0 +1,41 @@
+name: Seguridad de cuentas · Baja segura
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
+permissions:
+  contents: read
+jobs:
+  baja:
+    if: >-
+      github.repository == 'yuriworld99/yuriworld' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'seguridad/baja-segura'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Validar independencia y preparar entorno local
+        run: |
+          test "$(find supabase/migrations -name '*.sql' | wc -l)" -eq 13
+          sha256sum -c supabase/tests/estudio-historicas.sha256
+          echo '580ffc64485381f3f023fcaaf03af030a4dc8a902f514c568fdb6f5fddcadf42  supabase/migrations/20261219210000_fanfic_estudio.sql' | sha256sum -c -
+          pgdir=/usr/lib/postgresql/17/bin
+          if [[ ! -x "$pgdir/initdb" ]]; then pgdir=/usr/lib/postgresql/16/bin; fi
+          "$pgdir/postgres" --version
+          echo "$pgdir" >> "$GITHUB_PATH"
+          npm install --prefix "$RUNNER_TEMP/deps" --ignore-scripts --no-audit --no-fund pg@8.16.3 playwright@1.56.1 @supabase/supabase-js@2.49.4
+          export NODE_PATH="$RUNNER_TEMP/deps/node_modules"
+          echo "NODE_PATH=$NODE_PATH" >> "$GITHUB_ENV"
+          "$NODE_PATH/.bin/playwright" install --with-deps chromium
+          echo "CHROMIUM=$(node -p "require('playwright').chromium.executablePath()")" >> "$GITHUB_ENV"
+      - name: Custodia e inventario sin credenciales
+        run: node supabase/tests/baja-e3.cjs
+      - name: Transición, recuperación y baja asistida en PostgreSQL y Chromium descartables
+        run: bash supabase/tests/estudio-local.sh --baja
