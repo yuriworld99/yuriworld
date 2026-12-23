@@ -106,6 +106,12 @@
           cerrarEditor();
           return;
         }
+        if(error.code==="23503" && params?.p_accion==="eliminar" && !params.p_capitulo){
+          aviso.replaceChildren();
+          nodo(aviso,"span","Hay registros vinculados. Revisá los apuntes y objetivos, incluidos los archivados, antes de eliminar la obra. ");
+          nodo(aviso,"a","Revisar dependencias").href="#estudio?v=dependencias&h="+params.p_historia;
+          return;
+        }
         const mensaje=/fetch|network/i.test(error.message) ? "Revisá tu conexión y volvé a intentar." : error.message;
         aviso.textContent = (guardado ? "Cambios guardados. Error al actualizar la lista. " : "") + mensaje;
       } finally {
@@ -151,6 +157,7 @@
       for (const [i,c] of capitulos.entries()) {
         const detalle = nodo(grupo,"details","");
         nodo(detalle,"summary",c.orden + ". " + c.titulo + " · " + (c.moderado?"Retirado":c.estado)+(c.publicado_el?" · "+pub.fecha(c.publicado_el):""));
+        detalle.id="cap-"+c.id;
         secciones.push(detalle);
         const esSiguiente=siguiente;
         if (c.estado==="borrador") siguiente=false;
@@ -246,7 +253,27 @@
     };
     const biblioteca = iniciarBiblioteca(nodo,usuario,cerrarEditor);
     const lector = iniciarLector(porId,nodo,usuario,taller.leer,cerrarEditor,biblioteca);
-    catalogo = iniciarCatalogo(porId,nodo,fichas,()=>ejecutar(),cerrarEditor,lector,biblioteca);
+    async function desdeEstudio(){
+      const hash=location.hash;
+      const p=new URLSearchParams(hash.split("?")[1]);
+      if(hash.startsWith("#historias?") && p.has("estudio")){
+        for(const id of ["buscar","fandomFiltro","generoFiltro","obra","publicacion"])porId(id).value="";
+        porId("alcance").value="mis";
+      }
+      await ejecutar();
+      if(cerrado || hash!==location.hash || !hash.startsWith("#historias?") || !p.has("estudio"))return;
+      if(p.get("estudio")==="nueva")return porId("nueva").click();
+      const h=filas.find(x=>x.id===p.get("estudio") && x.autor_id===usuario);
+      if(!h)return;
+      const tarjeta=porId("obra-"+h.id);
+      const cap=h.fanfic_capitulos.find(x=>x.id===p.get("cap"));
+      const destino=cap?porId("cap-"+cap.id):tarjeta;
+      if(!destino)return;
+      if(cap)destino.open=true;
+      destino.tabIndex=-1;destino.focus();destino.scrollIntoView({block:"center"});
+    }
+    const estudio=iniciarEstudio(nodo,usuario,cerrarEditor);
+    catalogo = iniciarCatalogo(porId,nodo,fichas,desdeEstudio,cerrarEditor,lector,biblioteca,estudio);
     await catalogo.ruta();
     const revisar=new URLSearchParams(location.search).get("revisar");
     if(revisar){
