@@ -1,6 +1,6 @@
-# E.2 · Baja segura de cuentas en desarrollo
+# E.3 · Baja segura de cuentas en desarrollo
 
-**No desplegar el PR por separado.** La pantalla de E.1 requiere el servicio interno `baja-segura`. El servicio de este directorio funciona exclusivamente en el laboratorio de `equipo.sh`. No se incluye una migración para producción. No está conectado a usuarios, buckets, secretos ni procesos remotos.
+**Mantener el despliegue bloqueado hasta validar los servicios.** La pantalla de E.1 requiere el servicio interno `baja-segura`. El servicio de este directorio funciona exclusivamente en el laboratorio de `estudio-local.sh`. No se incluye una migración para producción. No está conectado a usuarios, buckets, secretos ni procesos remotos.
 
 ## Contrato
 
@@ -8,7 +8,7 @@
 - `baja-http.cjs` limita el cuerpo a 1 KiB y devuelve respuestas sin caché. Sólo `deleted` con el UUID original confirma la baja. `blocked` indica dependencias anteriores a la reserva. Ante error, `review`, tiempo agotado o recibo ajeno, conservar la referencia y consultar al operador. Nunca repetir el borrado automáticamente.
 - El servidor llama a getUser y getClaims, valida emisor, audiencia, rol, identificador de sesión, titular, vigencia y contraseña de los últimos cinco minutos. Comprueba también la existencia, edad y nivel de la sesión en PostgreSQL. Un token recién refrescado no basta. La política MFA del laboratorio requiere aal2 si corresponde. No hay identidad, contraseña ni clave persistidas por el coordinador.
 - `baja-pg.cjs` requiere un socket local, base efímera sin TCP y tablas ficticias. `baja-fixture.sql` define el esquema privado con RLS, sin permisos para roles de aplicación. Las reservas funcionan con una conexión dedicada, bloqueo de sesión por cuenta y unicidad parcial. Cada transacción con bloqueos de fila es corta. Nunca usar agrupación por transacción para este bloqueo.
-- El precontrol protege administración, obras y borradores, planificación, integrantes, asignaciones, invitaciones vigentes, tareas, propuestas y revisiones pendientes. Comprueba FK directas restrictivas y vuelve a validar antes de la baja. Los eventos y los aportes resueltos conservan su contenido al desvincularse del perfil. Ninguna transferencia de propiedad se habilita.
+- El precontrol protege administración, obras, borradores y planificación privada. Las dependencias futuras se validan en un módulo separado. Comprueba FK directas restrictivas y vuelve a validar antes de la baja. El esquema general no habilita transferencias ni depende de objetos pendientes de instalación.
 - Cada operación de carga o referencia debe tomar una intención privada en `en_vuelo` antes de escribir y liberarla sólo después de conocer el resultado. Se rechazan nuevas intenciones durante una reserva. El adaptador de proveedores exige que se hayan detenido las escrituras externas y drenado las anteriores. Si hay una intención incierta, el operador debe conciliarla. La simulación no certifica que los escritores externos participen en el protocolo.
 
 ## Inventario, copia y confirmación
@@ -29,14 +29,14 @@ Las claves de envoltura llegan como KeyObject desde un almacén privado inyectad
 
 ## Reproducción
 
-Desde la raíz, con las versiones y dependencias del workflow fanfic-equipo, ejecutar `bash supabase/tests/equipo.sh --baja`. PostgreSQL es descartable. Las ocho comprobaciones de Chromium interceptan todas las solicitudes. El SDK usa transporte local y los servicios de identidad, R2 y Storage son ficticios. El laboratorio no constituye un respaldo de producción.
+Desde la raíz, con las versiones y dependencias del workflow baja-segura, ejecutar `node supabase/tests/baja-e3.cjs` y `bash supabase/tests/estudio-local.sh --baja`. PostgreSQL es descartable. Las nueve comprobaciones de Chromium interceptan todas las solicitudes. El SDK usa transporte local y los servicios de identidad, R2 y Storage son ficticios. El laboratorio no constituye un respaldo de producción.
 
 |Caso|Evidencia local|
 |---|---|
 |E01|Registro privado sin acceso de anon ni authenticated|
 |E02|Cuentas protegidas y dependencias rechazadas antes de retirar objetos|
 |E03|Suplantación y verificación fallida|
-|E04|Crédito sin vínculo, recibo confirmado y doble solicitud|
+|E04|Recibo confirmado y doble solicitud|
 |E05|Otro propietario, referencia compartida, ruta y bucket no válidos|
 |E06|Inventario incompleto y error al leer|
 |E07|Error devuelto por proveedor y respuesta incompleta|
@@ -47,18 +47,39 @@ Desde la raíz, con las versiones y dependencias del workflow fanfic-equipo, eje
 |E12|Solicitudes simultáneas, alta de administrador y escritor rechazadas durante la reserva|
 |E13|SDK devuelve error sin lanzar excepción|
 |E14|Expiración antes de confirmar la baja y restauración|
-|UI|Administrador, permisos desconocidos, cambio de cuenta, dependencia, servicio ausente, recibo ajeno, éxito y error de cierre local|
+|UI|Administrador, permisos desconocidos, cambio de cuenta, dependencia, servicio ausente, recibo ajeno, pausa asistida, éxito y error de cierre local|
 |E15–17|Cifrado aleatorio, integridad del contenido y contexto, clave incorrecta, rotación y reserva tras fallo|
-|E18–21|AMR, MFA, revocación incompleta, crédito editorial, respuesta perdida y confirmación falsa|
+|E18–21|AMR, MFA, revocación incompleta, respuesta perdida y confirmación falsa|
 |E22–30|SDK, segundo cursor, titularidad en ambos proveedores, imagen compartida, ciclo, reserva ausente, errores e interrupción|
 |E31–34|101 objetos, última página ambigua, escrituras en curso, exclusión y recuperación por vencimiento|
 |E35|Reserva perdida entre proveedores y restauración tras reiniciar|
+|E36–39|Corte incompleto, antigua RPC y retirada directa bloqueadas, permisos y retorno asistido|
+|E40–41|Copia legítimamente vencida, recuperación de metadatos y conflicto en la restitución|
+|E42|Custodia, pérdida del acceso, recuperación y rotación de claves ficticias|
+|E43|Conciliación offline de dos inventarios y referencias|
+|E44|Escritura condicional en ambos adaptadores|
 
-## Transición futura sujeta a aprobación
+## Custodia privada
 
-1. Separar seguridad de cuentas y colaboraciones. Preparar un contrato privado que proteja primero las dependencias instaladas. Agregar las comprobaciones de equipo de forma coordinada antes de habilitar esos objetos. Este fixture exige el esquema acumulativo 1–10.
-2. Verificar el Worker y todos los escritores de archivos, establecer un inventario con atribución fiable y validar restauración con propietario original. Ensayar sesiones reales, revocación, cargas concurrentes y versiones anteriores en un entorno autorizado. Validar presupuesto, respaldo, custodia y conciliación atendida.
-3. Preparar el servicio privado y una vía asistida de baja comprobada antes del corte. Publicar sólo cuando el cliente compatible y la ruta asistida estén listos. Las versiones viejas deben perder el acceso al borrado directo de archivos y a la ruta antigua en el mismo corte de permisos. Migrar antes los demás usos legítimos de esas operaciones. Drenar peticiones en curso y exigir sesiones vigentes también a clientes antiguos. No confiar en que el navegador renueve su caché.
-4. Habilitar únicamente después de comprobar la compatibilidad de la interfaz, el servicio, el control de cargas, el acceso a los proveedores y los recibos. Si falla el corte, detener nuevas bajas automáticas, mantener atención asistida y reconciliar pendientes. Nunca recuperar rutas inseguras, revertir identidades ni repetir solicitudes inciertas.
+El módulo de custodia usa RSA-OAEP con SHA-256 y claves de 3072 bits o más para proteger la clave de envoltura del servicio. La etiqueta vincula su identificador. En las pruebas el par vive sólo en memoria. Para una instalación real, el responsable debe mantener la clave privada fuera del servicio y del repositorio. Verificar por otro canal la huella de la pública, guardar sólo el contenedor protegido en custodia independiente y ensayar la restitución desde otro proceso. No retirar una versión antigua sin reconciliar antes sus registros. Si se pierde el acceso a una clave necesaria, suspender las bajas automáticas. El plazo de trabajo no autoriza destruir copias de incidentes.
 
-Fuentes oficiales de [Auth](https://supabase.com/docs/guides/auth/managing-user-data), [sesiones](https://supabase.com/docs/guides/auth/sessions), [Storage](https://supabase.com/docs/guides/storage/security/ownership), [Workers R2](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/) y [límites de Edge Functions](https://supabase.com/docs/guides/functions/limits).
+## Conciliación R2 de solo lectura
+
+El analizador offline no tiene cliente de red. Usar únicamente archivos privados y fuera del árbol Git. Recoger la versión activa del Worker, sus rutas y nombres de bindings, los controles de identidad, titularidad, sustitución, método y acceso, las métricas de operaciones y el consumo. No exportar secretos, cabeceras de sesión ni el contenido de objetos. Confirmar todos los alias de CDN, los orígenes de cargas y las operaciones pendientes antes de certificar el alcance.
+
+1. Tomar un listado completo paginado de R2, un corte coherente de las referencias vigentes de PostgreSQL y un segundo listado de R2. La lista de campos de referencia está en `baja-proveedores.cjs`. Incluir cada imagen de las publicaciones, los alias históricos de R2 y los archivos que el inventario de copias identifique. Separar referencias exclusivas de Storage. Investigar por separado referencias externas, enlaces embebidos, copias históricas y rutas dudosas.
+2. Normalizar la clave exacta con el bucket lógico y la ruta. Pseudonimizar en privado con HMAC-SHA-256 y la misma clave aleatoria externa para ambos recorridos y el corte de referencias. Aplicar dominios distintos para rutas, cuentas, cursores, versiones y alcance. La cuenta de la ruta y el actor usan el mismo dominio que el titular. No aceptar como titular una ruta ni metadatos proporcionados por el cliente. Si el servidor no puede acreditar un titular, usar null. Para comparar contenido usar exclusivamente SHA-256 comprobado del objeto o null. Un ETag no demuestra igualdad de contenido.
+3. El JSON de entrada contiene `scope` (huella del alcance), `complete` (true únicamente al terminar ambos listados y las referencias), `first` y `second` (listas de páginas), y `references` (pares key, actor). Cada página lleva cursor, next y objects. El cursor inicial y el next final son null. Cada objeto lleva key, version, owner, pathOwner, bytes y sha256. Las huellas se codifican en hexadecimal minúsculo. El ejemplo sintético está en `supabase/tests/baja-e3.cjs`.
+4. Ejecutar `node supabase/laboratorio/baja-inventario.cjs < inventario-privado.json` en el entorno privado. Rechazar discrepancias o listados parciales. El programa verifica coherencia interna, no la autenticidad ni la exhaustividad de un exportador. Los resultados sin referencia son candidatos a revisión, nunca una orden de eliminación. Los dos recorridos no descartan una modificación transitoria entre ellos.
+
+## Orden obligatorio antes de una futura instalación
+
+1. Mantener separada la corrección general sobre el esquema 1–9. Antes de añadir un módulo nuevo, integrar sus dependencias en el precontrol y la confirmación, y ensayar las dos ramas juntas. No ejecutar el SQL de laboratorio en Supabase.
+2. Fijar los commits revisados. Obtener y verificar restauración de definiciones, autorizaciones y archivos en un entorno aislado. Resolver las ambigüedades del inventario, preparar las claves y comprobar la revocación efectiva de sesiones. Confirmar capacidad de memoria, cuota, retención y atención de incidencias. Cancelar ante una dependencia sin resolver.
+3. Verificar la capacidad de respuesta del canal de privacidad publicado, incluso sin sesión. El operador debe comprobar al titular por un canal independiente y validar dependencias. Una petición por correo nunca autoriza por sí sola una eliminación. No pedir contraseña, códigos ni claves. Registrar el caso y resolverlo por el circuito protegido.
+4. Preparar bajo autorización una versión específica del servicio para el esquema real, con conexión dedicada y permisos mínimos. Probar sin habilitar la vía automática. Sustituir los usos legítimos de retirada directa en perfil, publicaciones, recomendaciones, muro y administración por operaciones de servidor que comprueben titularidad y referencias. Ensayar altas, edición y limpieza de fallos con clientes anteriores y actuales. Exigir a todos los escritores del Worker y Storage la reserva persistente. No continuar si queda una ruta sin control.
+5. Poner el servicio en modo asistido, drenar operaciones y bloquear las vías antiguas de retirada en ambos proveedores. En una transacción de permisos revisada aparte, retirar la ejecución antigua a los roles de aplicación, incluidas concesiones heredadas, y cerrar la retirada directa manteniendo las demás operaciones legítimas. Verificar con dos clientes la denegación efectiva incluyendo caché y JWT anteriores. Los controles del laboratorio emplean tablas y roles ficticios. No copiar sus nombres a producción.
+6. Activar la interfaz compatible en modo asistido y comprobar el canal anterior al corte. Activar la baja automática sólo tras verificar recuperación y recibos en un entorno auténtico autorizado, sin sesiones residuales. Revisar operaciones inciertas al menos cada 15 minutos y atender de inmediato las vencidas. No se crea un Cron.
+7. Si falla algo, volver a modo asistido sin reactivar la RPC ni la retirada directa. Drenar E/S, comprobar el recibo, bloquear solicitudes duplicadas y conciliar individualmente. Ante objeto modificado, propietario ambiguo, identidad ausente sin recibo o fallo de clave, aislar el caso sin sobrescribir ni purgar. La reversión de la interfaz no revierte una baja confirmada.
+
+Referencias oficiales de [Auth](https://supabase.com/docs/guides/auth/managing-user-data), [sesiones](https://supabase.com/docs/guides/auth/sessions), [Storage](https://supabase.com/docs/guides/storage/security/ownership), [condiciones en R2](https://developers.cloudflare.com/r2/api/workers/workers-api-reference/) y [límites de Edge Functions](https://supabase.com/docs/guides/functions/limits).

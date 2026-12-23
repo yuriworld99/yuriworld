@@ -81,6 +81,7 @@ async function baja({db,auth,issuer,vault,store,token,expected,operation}){
   }
   await verify(first)
   check(!await session.pending(),'RECUPERACION_PENDIENTE')
+  if(!await session.enabled())return {status:'assisted',operation}
   try{await session.validate()}catch(e){e.preflight=true;throw e}
   const reservation=await session.reserve(operation)
   try{

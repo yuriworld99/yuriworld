@@ -52,14 +52,6 @@ module.exports=async function tests({q,uid,fixture,caja,keys}){
  await q("update auth.sesiones_ficticias set mfa=false,inicio=now()-interval '10 minutes' where user_id=$1",[uid(31)])
  await a.rejects(replay.run,/SESION/)
  a.equal(replay.store.calls,0)
- for(const table of ['fanfic_propuestas','fanfic_revisiones']){
-  await q("insert into "+table+"(obra,autor,texto) values($1,$2,'Aporte')",[uid(11),uid(32)])
-  await a.rejects(fixture(32).run,/DEPENDENCIAS/)
-  await q("update "+table+" set estado='aceptada' where autor=$1",[uid(32)])
- }
- await fixture(32).run()
- for(const table of ['fanfic_propuestas','fanfic_revisiones'])
-  a.ok(await one("select from "+table+" where autor is null and texto='Aporte'"))
  await a.rejects(()=>q('delete from auth.users_ficticios where id=$1',[uid(33)]),/Baja no autorizada/)
  for(const [i,mode] of ['signout','revocacion-parcial','sin-recibo','respuesta-perdida'].entries()){
   const z=fixture(i+34),admin=z.auth.admin,del=admin.deleteUser
@@ -74,7 +66,7 @@ module.exports=async function tests({q,uid,fixture,caja,keys}){
   a.equal(await z.restore(),i===3?'CONFIRMADA':'RESTAURADA')
   a.equal(z.store.files.size,i===3?0:2)
  }
- console.log('E18–21 AMR, MFA, sesión, crédito, revocación global, baja tardía y recibo ambiguo OK')
+ console.log('E18–21 AMR, MFA, sesión, revocación global, baja tardía y recibo ambiguo OK')
 
  await q(`alter table profiles add avatar_url text,add banner_url text;
  alter table publicaciones add user_id uuid,add imagen_url text,add rec_portada_url text,add imagenes text[];
@@ -88,9 +80,7 @@ module.exports=async function tests({q,uid,fixture,caja,keys}){
  lateral jsonb_to_recordset(c.datos) x(id uuid,owner uuid,owner_id text,version text,bucket_id text,
  name text,metadata jsonb,user_metadata jsonb);
  revoke all on storage.objects from anon,authenticated,public;
- create function public.eliminar_mi_cuenta() returns void language plpgsql as
- $$begin raise exception 'Ruta obsoleta invocada';end$$;
- revoke all on function public.eliminar_mi_cuenta() from public,authenticated,anon;`)
+`)
  for(const role of ['anon','authenticated']){
   await q('set role '+role)
   await a.rejects(()=>q('select public.eliminar_mi_cuenta()'),/permission denied/)
@@ -222,7 +212,7 @@ module.exports=async function tests({q,uid,fixture,caja,keys}){
    },
    async put(k,bytes,opt){
     a.equal(k,remote);a.equal(cloud,null);a.deepEqual(bytes,content)
-    a.equal(opt.onlyIf.etagDoesNotMatch,'*');a.deepEqual(opt.customMetadata,attributes.customMetadata)
+    a.equal(opt.onlyIf.get('If-None-Match'),'*');a.deepEqual(opt.customMetadata,attributes.customMetadata)
     cloud=head();return cloud
    }
   }

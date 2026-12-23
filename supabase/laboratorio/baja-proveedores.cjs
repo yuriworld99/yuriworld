@@ -117,7 +117,7 @@ function providers({storage,r2,inspect,guard,restoreAsOwner,origins}){
        // un contexto del titular y comprobarlo de nuevo por catálogo.
        return restoreAsOwner(uid,x,bytes,{upsert:false})
       }
-      const newObj=await r2.put(path(x),bytes,{onlyIf:{etagDoesNotMatch:'*'},
+      const newObj=await r2.put(path(x),bytes,{onlyIf:new Headers({'If-None-Match':'*'}),
        httpMetadata:x.attributes.http,customMetadata:x.attributes.custom})
       assert(newObj?.key===path(x),'RESTAURACION')
       return {data:{path:x.name}}

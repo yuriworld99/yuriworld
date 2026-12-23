@@ -46,3 +46,11 @@ La interfaz de desarrollo requiere [baja-segura](../laboratorio/baja.md). La int
 La agenda se consulta con tarea_gestionar, acción agenda. Usa vencimientos y las fechas reales de asignación, solicitud de revisión y publicación. No copia objetivos privados. Una propuesta puede agregar al final o sustituir el texto de una operación Delta concreta de hasta 16 KiB. Exige índice, texto original y revisión. Se preservan atributos y otras operaciones. No se fusionan rangos entre bloques.
 
 Reproducir con bash supabase/tests/equipo.sh y las opciones --restore, --general y --ui en ejecuciones separadas. El primer modo reconstruye diez tablas con 59 filas sintéticas, compara JSON y prueba la secuencia en una base nueva. No recupera un proyecto Supabase. La restauración de dependencias de etapas anteriores usa fixtures. La matriz distingue las comprobaciones externas pendientes.
+
+## E.3 · Dependencias de cuentas
+
+La rama general `seguridad/baja-segura` tiene su propio PR #12 sobre las etapas 1–9. Su revisión de referencia es `abf8f62c3ca3f9026444115590dfcfb9ce576e59`. El manifiesto `equipo-baja.sha256` vincula los archivos comunes a esa revisión. La pantalla y el servicio tienen una sola ruta cada uno. No se debe instalar un servicio por PR.
+
+La prueba acumulativa `bash supabase/tests/equipo.sh --baja` añade la extensión privada de `equipo-baja.cjs` sólo en el clúster efímero, valida membresías, tareas, invitaciones, propuestas, revisiones y créditos históricos. El núcleo funciona con el esquema anterior sin esta extensión. La migración de colaboración se mantiene intacta y no instala el control de bajas.
+
+Antes de integrar en el futuro, comprobar de nuevo el árbol conjunto con `git merge-tree --write-tree` y comparar los archivos del manifiesto y los cambios exclusivos de cada PR. Si se modifica el núcleo, actualizar primero la referencia validada. Exigir un servicio real con todos los controles y una vía asistida vigente antes de activar el cliente. Ensayar e instalar bajo autorización los controles adicionales de cuentas con la vía automática pausada antes de activar colaboraciones. Mantener inhabilitadas las transferencias. No ejecutar los fixtures en producción.

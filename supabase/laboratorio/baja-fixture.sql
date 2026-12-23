@@ -1,4 +1,4 @@
--- Sólo para el clúster sin TCP de equipo.sh. No es una migración.
+-- Sólo para el clúster sin TCP del laboratorio. No es una migración.
 do $$begin
  if inet_server_addr() is not null or current_setting('listen_addresses')<>'' or
  current_database()<>'etapa45' or to_regclass('auth.users_ficticios') is null then
@@ -25,25 +25,26 @@ alter table laboratorio.bajas enable row level security;
 revoke all on laboratorio.bajas from public,anon,authenticated;
 create unique index unica on laboratorio.bajas(uid) where estado in ('reservada','pendiente','autorizada');
 
--- Consulta única, independiente del navegador. Las FK SET NULL conservan la historia
--- del equipo. Ninguna baja puede descartar un borrador ni una decisión pendiente.
+-- El precontrol es independiente del navegador y de módulos futuros.
+create function laboratorio.dependencias_adicionales(u uuid) returns boolean language sql
+ set search_path='' as $$ select false $$;
 create function laboratorio.dependencias(u uuid) returns boolean language sql
  set search_path='' as $$
  select exists(select from public.administradores where user_id=u)
  or exists(select from public.fanfic_historias where autor_id=u)
  or exists(select from public.fanfic_apuntes where autor_id=u)
  or exists(select from public.fanfic_objetivos where autor_id=u)
- or exists(select from public.fanfic_integrantes where usuario=u)
- or exists(select from public.fanfic_asignaciones where usuario=u)
- or exists(select from public.fanfic_invitaciones where u in(emisor,destino) and estado='pendiente' and vence>now())
- or exists(select from public.fanfic_tareas where responsable=u and estado='pendiente')
- or exists(select from public.fanfic_propuestas where autor=u and estado='pendiente')
- or exists(select from public.fanfic_revisiones where autor=u and estado='pendiente')
+ or laboratorio.dependencias_adicionales(u)
 $$;
 
 -- Serializa con la reserva antes de aceptar altas. No conserva bloqueos de fila
 -- ni una transacción abierta durante E/S externa.
-create function laboratorio.proteger() returns trigger language plpgsql set search_path='' as $$
+-- El invocador no puede leer el diario. El dueño del disparador sólo ve uid y estado.
+create role lector_reservas nologin noinherit;
+grant usage,create on schema laboratorio to lector_reservas;
+grant select(uid,estado) on laboratorio.bajas to lector_reservas;
+create policy reserva_control on laboratorio.bajas for select to lector_reservas using(true);
+create function laboratorio.proteger() returns trigger language plpgsql security definer set search_path='' as $$
 declare col text; u uuid;
 begin
  foreach col in array tg_argv loop
@@ -56,16 +57,16 @@ begin
  end loop;
  return new;
 end$$;
+alter function laboratorio.proteger() owner to lector_reservas;
+revoke create on schema laboratorio from lector_reservas;
+revoke all on function laboratorio.proteger() from public,anon,authenticated;
 do $$
 declare t record;
 begin
  for t in select * from (values
  ('public.administradores','user_id'),('public.fanfic_escritores','user_id'),
  ('public.fanfic_historias','autor_id'),('public.fanfic_apuntes','autor_id'),
- ('public.fanfic_objetivos','autor_id'),('public.fanfic_integrantes','usuario'),
- ('public.fanfic_asignaciones','usuario'),('public.fanfic_tareas','responsable'),
- ('public.fanfic_propuestas','autor'),('public.fanfic_revisiones','autor'),
- ('public.fanfic_invitaciones','emisor'),('public.fanfic_invitaciones','destino'),
+ ('public.fanfic_objetivos','autor_id'),
  ('auth.sesiones_ficticias','user_id')) as v(tab,col)
  loop
   execute format('create trigger %I before insert or update of %I on %s for each row execute function laboratorio.proteger(%L)',
@@ -73,13 +74,36 @@ begin
  end loop;
 end$$;
 
+-- Estado previo reproducido sin tocar Auth, Storage ni la función originales.
+create function public.eliminar_mi_cuenta() returns void language plpgsql as
+$$begin raise exception 'Marcador inofensivo';end$$;
+revoke all on function public.eliminar_mi_cuenta() from public,anon;
+grant execute on function public.eliminar_mi_cuenta() to authenticated;
+create table public.archivos_simulados(uid uuid not null, clave text primary key);
+alter table public.archivos_simulados enable row level security;
+create trigger validar_alta before insert or update on public.archivos_simulados
+ for each row execute function laboratorio.proteger('uid');
+grant select,insert,delete on public.archivos_simulados to authenticated;
+create policy legada on public.archivos_simulados for all to authenticated
+ using(uid=auth.uid()) with check(uid=auth.uid());
+create table laboratorio.control(id boolean primary key check(id),activo boolean not null);
+insert into laboratorio.control values(true,false);
+alter table laboratorio.control enable row level security;
+revoke all on laboratorio.control from public,anon,authenticated;
+create function laboratorio.disponible() returns boolean language sql volatile set search_path='' as $$
+ select exists(select from laboratorio.control where activo) and not exists(
+  select from unnest(array['anon','authenticated']) r
+   where has_function_privilege(r,'public.eliminar_mi_cuenta()','execute')
+    or has_table_privilege(r,'public.archivos_simulados','delete'))
+$$;
+
 -- La autorización se consume dentro de la transacción del proveedor Auth ficticio.
 create function laboratorio.recibo() returns trigger language plpgsql set search_path='' as $$
 begin
  if tg_when='BEFORE' then
   perform 1 from laboratorio.bajas where uid=old.id and estado='autorizada'
     and limite>clock_timestamp() and vence>clock_timestamp() for update;
-  if not found or laboratorio.dependencias(old.id) or
+  if not found or not laboratorio.disponible() or laboratorio.dependencias(old.id) or
      exists(select from auth.sesiones_ficticias where user_id=old.id) then
    raise exception 'Baja no autorizada';
   end if;

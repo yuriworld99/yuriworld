@@ -1,4 +1,4 @@
-// Únicamente el clúster descartable sin TCP de equipo.sh. Una conexión dedicada
+// Únicamente el clúster descartable sin TCP del laboratorio. Una conexión dedicada
 // por operación. El bloqueo de sesión se libera al desconectar y la reserva persiste.
 const {Client}=require('pg')
 const assert=require('node:assert/strict')
@@ -44,6 +44,7 @@ async function exclusive(uid,fn){
   const row="operation,estado,files,kid,floor(extract(epoch from vence)*1000)::float8 as until"
   return await fn({
    validate,
+   enabled:async()=>(await c.query('select laboratorio.disponible() ok')).rows[0].ok,
    active:async(sid,aal)=>!!(await q(`select from auth.sesiones_ficticias where user_id=$1 and id=$2
      and vence>clock_timestamp() and inicio>clock_timestamp()-interval '5 minutes'
      and (not mfa or $3='aal2')`,[uid,sid,aal])).rowCount,
@@ -56,10 +57,10 @@ async function exclusive(uid,fn){
    prepare:(op,{kid,box})=>one(`update laboratorio.bajas set estado='pendiente',kid=$3,files=$4
     where uid=$1 and operation=$2 and estado='reservada' and vence>clock_timestamp()+interval '5 minutes'`,[uid,op,kid,box]),
    live:op=>one(`select 1 from laboratorio.bajas where uid=$1 and operation=$2 and estado='pendiente'
-    and vence>clock_timestamp()+interval '5 minutes'`,[uid,op]),
+    and laboratorio.disponible() and vence>clock_timestamp()+interval '5 minutes'`,[uid,op]),
    arm:op=>one(`update laboratorio.bajas set estado='autorizada',limite=clock_timestamp()+interval '15 seconds'
     where uid=$1 and operation=$2 and estado='pendiente' and vence>clock_timestamp()
-    and not laboratorio.dependencias($1) and not exists(select from auth.sesiones_ficticias where user_id=$1)`,[uid,op]),
+    and laboratorio.disponible() and not laboratorio.dependencias($1) and not exists(select from auth.sesiones_ficticias where user_id=$1)`,[uid,op]),
    disarm:op=>transaction(async()=>{
     // Si Auth sigue confirmando su transacción, este bloqueo espera su resultado.
     await one('select from auth.users_ficticios where id=$1 for update')

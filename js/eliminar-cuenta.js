@@ -84,8 +84,12 @@
         headers: { Authorization: "Bearer " + acceso.data.session.access_token },
         body: { expected: uid, operation }
       });
+      if (!error && data?.operation === operation && data.status === "assisted") {
+        mostrar("La baja automática está pausada. Podés solicitar la baja asistida más abajo.", "error");
+        return;
+      }
       if (!error && data?.operation === operation && data.status === "blocked") {
-        mostrar("La cuenta tiene dependencias pendientes. Resolvé tus obras, equipos y tareas antes de solicitar la baja.", "error");
+        mostrar("La cuenta tiene dependencias pendientes. Revisá tus obras y apuntes o solicitá una baja asistida.", "error");
         boton.disabled = false;
         return;
       }

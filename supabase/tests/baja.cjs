@@ -62,33 +62,31 @@ function fixture(i){
  const args={db:pg,auth,vault:caja,issuer,expected:user,uid:user,operation,token:'ficticio',store}
  return {args,store,auth,run:()=>baja(args),restore:()=>recuperar(args)}
 }
-async function main(){
+async function main(extension){
  await setup()
- for(const name of ['biblioteca','estudio','colaboraciones']){
+ for(const name of ['biblioteca','estudio']){
   const path='supabase/migrations/'
   await q(fs.readFileSync(path+fs.readdirSync(path).find(x=>x.endsWith('_fanfic_'+name+'.sql')),'utf8'))
  }
+ if(extension)await extension.install(q)
  await q(`create table auth.users_ficticios(id uuid primary key);
  insert into profiles(id) select lpad(i::text,32,'0')::uuid from generate_series(4,99)i;
  insert into auth.users_ficticios select id from profiles;
  alter table profiles add foreign key(id) references auth.users_ficticios on delete cascade;
  ${fs.readFileSync('supabase/laboratorio/baja-fixture.sql','utf8')}
- insert into fanfic_equipos(obra,historia) values('${id(11)}','${id(11)}');
  insert into fanfic_escritores(user_id) values('${id(4)}');
  insert into fanfic_historias(autor_id,titulo) values('${id(4)}','Privada');
- insert into fanfic_integrantes values('${id(11)}','${id(5)}','editor',true);
  insert into fanfic_objetivos(autor_id,unidad,meta,valor_inicial,fin) values('${id(6)}','palabras',100,0,current_date+10);
- insert into fanfic_tareas(obra,autor,responsable,texto,vence) values('${id(11)}','${id(1)}','${id(7)}','Pendiente',now());
- insert into fanfic_invitaciones(obra,emisor,destino,rol,clase) values('${id(11)}','${id(1)}','${id(8)}','beta','invitar');
- insert into fanfic_contribuciones(obra,actor,evento) values('${id(11)}','${id(9)}','Crédito autorizado al cierre · editor');
  insert into fanfic_apuntes(autor_id,historia_id,titulo,tipo) values('${id(4)}',(select id from fanfic_historias where autor_id='${id(4)}'),'Privado','nota');
  commit`)
+ await require('./baja-transicion.cjs').cutover({q,uid,fixture})
+ if(extension)await extension.check({q,uid,fixture,id})
  for(const role of ['anon','authenticated']){
   a.equal((await q("select has_table_privilege($1,'laboratorio.bajas','select,insert,update,delete,truncate') b",[role])).rows[0].b,false)
   await q('set role '+role);await a.rejects(()=>q('select * from laboratorio.bajas'),/permission denied/);await q('reset role')
  }
  const exists=async i=>(await q('select 1 from profiles where id=$1',[uid(i)])).rowCount===1
- for(const i of [1,2,4,5,6,7,8]){
+ for(const i of [1,2,4,6]){
   const f=fixture(i);await a.rejects(f.run,/DEPENDENCIAS/);a.ok(await exists(i));a.equal(f.store.calls,0)
  }
  await q('delete from administradores where user_id=$1',[uid(1)])
@@ -96,10 +94,10 @@ async function main(){
  const bad=fixture(3);bad.args.expected=uid(9);await a.rejects(bad.run,/IDENTIDAD/)
  bad.args.expected=uid(3);bad.auth.getClaims=async()=>({error:true});await a.rejects(bad.run,/REAUTENTICAR/)
  a.equal(bad.store.calls,0)
- console.log('E01–03 privilegios, titular, borrador, administración, planificación, membresía, invitación y sesión OK')
+ console.log('E01–03 privilegios, titular, borrador, administración, planificación y sesión OK')
  const success=fixture(9)
  a.equal((await success.run()).status,'deleted');a.equal(await exists(9),false);a.equal(success.store.files.size,0)
- a.equal((await q('select * from fanfic_contribuciones where actor is null')).rowCount,1)
+ if(extension)await extension.credit(q)
  a.equal((await q('select * from fanfic_historias')).rowCount,2)
  a.equal(await success.restore(),'CONFIRMADA')
  await a.rejects(success.run,/SESION/)
@@ -111,7 +109,7 @@ async function main(){
  await a.rejects(missing.run,/INVENTARIO/)
  const unreadable=fixture(11);unreadable.store.download=async()=>({error:true})
  await a.rejects(unreadable.run,/LECTURA/);a.equal(unreadable.store.calls,0)
- console.log('E04–06 conservación de crédito, confirmación perdida, propietario, rutas y proveedores OK')
+ console.log('E04–06 confirmación perdida, propietario, rutas y proveedores OK')
  for(const [i,mode] of ['error','partial','timeout','version','silent'].entries()){
   const f=fixture(i+12),s=f.store,normal=s.remove.bind(s)
   s.remove=async x=>{
@@ -179,5 +177,10 @@ async function main(){
  console.log('E10–12 sin sobrescritura, fallo SQL tardío y concurrencia OK')
  await require('./baja-ui.cjs')(fixture)
  await require('./baja-e2.cjs')({q,uid,fixture,caja,keys})
+ await require('./baja-transicion.cjs').recovery({q,uid,fixture,caja,keys})
 }
-main().then(()=>db.end()).catch(e=>{console.error(e.stack,e.where);process.exit(1)})
+function run(extension){
+ main(extension).then(()=>db.end()).catch(e=>{console.error(e.stack,e.where);process.exit(1)})
+}
+module.exports=run
+if(require.main===module)run()
