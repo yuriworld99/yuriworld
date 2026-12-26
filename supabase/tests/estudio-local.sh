@@ -20,6 +20,7 @@ const {Client}=require('pg'),fs=require('fs'),path=require('path')
 function read(p){return fs.readFileSync(p,'utf8').replace(/^\\set.*$/gm,'').replace(/^\\ir (.*)$/gm,(_,f)=>read(path.resolve(path.dirname(p),f)))}
 ;(async()=>{let c=new Client({database:'postgres'});await c.connect();await c.query('create database etapa45');await c.end();c=new Client();await c.connect();await c.query(read('supabase/tests/catalogo-ci.sql').replace(" 'etapa45'"," 'etapa45'"));await c.end()})().catch(e=>{console.error(e.message,e.where);process.exit(1)})
 JS
+if [[ ${1:-} == --baja ]]; then node supabase/tests/baja.cjs; exit; fi
 if [[ ${1:-} == --regresion ]]; then
  node supabase/tests/estudio-historico.cjs
  for t in social social-pares catalogo lector; do node "supabase/tests/$t.cjs"; done
