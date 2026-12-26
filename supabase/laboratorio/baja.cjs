@@ -18,8 +18,8 @@ async function principal(auth,token,expected,issuer){
  return c
 }
 
-async function inventory(store,uid){
- const {data,error}=await store.inventory(uid)
+async function inventory(store,uid,restorePaths=[]){
+ const {data,error}=await store.inventory(uid,restorePaths)
  check(!error && data?.storageComplete===true && data.r2Complete===true &&
   Array.isArray(data.objects),'INVENTARIO')
  const seen=new Set()
@@ -51,13 +51,18 @@ async function backup(store,uid){
  return files
 }
 async function restore(store,uid,files){
- const present=new Map((await inventory(store,uid)).map(x=>[key(x),x]))
+ const present=new Map((await inventory(store,uid,files)).map(x=>[key(x),x]))
  for(const x of files){
   const existing=present.get(key(x))
   if(existing){
    check(hash(await read(store,existing))===x.sha,'CAMBIO_EXTERNO')
-   continue
+   check(existing.mime===x.mime,'METADATOS')
+   if(x.attributes)check(require('node:util').isDeepStrictEqual(existing.attributes,x.attributes),'METADATOS')
   }
+ }
+ // Sólo después de haber comprobado TODOS los destinos y sus referencias.
+ for(const x of files){
+  if(present.has(key(x)))continue
   const result=await store.upload(x,x.bytes,{upsert:false})
   check(!result.error && result.data?.path===x.name,'RESTAURACION')
  }

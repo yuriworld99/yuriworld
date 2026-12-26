@@ -39,3 +39,5 @@ jobs:
         run: node supabase/tests/baja-e3.cjs
       - name: Transición, recuperación y baja asistida en PostgreSQL y Chromium descartables
         run: bash supabase/tests/estudio-local.sh --baja
+      - name: GUARD, recuperación mixta y conciliación en laboratorio aislado
+        run: bash supabase/laboratorio/e5/laboratorio.sh

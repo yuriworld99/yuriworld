@@ -9,7 +9,8 @@ function providers({storage,r2,inspect,guard,restoreAsOwner,origins}){
     const active=async()=>assert(await lease.current()===true,'RESERVA')
     assert(lease.drained===true && lease.storage===true && lease.r2===true && lease.references===true,'RESERVA')
     await active()
-    const inventory=async()=>{
+    const inventory=async(requested=uid,restorePaths=[])=>{
+     assert(requested===uid && Array.isArray(restorePaths) && restorePaths.length<=200,'TITULAR')
      await active()
      const objects=[],seen=new Set()
      // Se busca también por propietario, no sólo por prefijo.
@@ -50,6 +51,12 @@ function providers({storage,r2,inspect,guard,restoreAsOwner,origins}){
       assert(cursors.size<=100,'REVISION_MANUAL')
      }while(cursor)
      const paths=new Set(objects.map(path)),shared=new Set()
+     // Incluir el manifiesto completo ANTES de restaurar. Una clave ausente
+     // puede conservar referencias de otras cuentas o mediante un alias.
+     for(const x of restorePaths){
+      assert(x.owner===uid && x.name.startsWith(uid+'/'),'TITULAR')
+      paths.add(path(x))
+     }
      const refs=await inspect.references()
      assert(refs.length<=20000,'REVISION_MANUAL')
      for(const {user_id,link} of refs){
@@ -73,6 +80,7 @@ function providers({storage,r2,inspect,guard,restoreAsOwner,origins}){
       // Las portadas heredadas sin metadatos propios requieren atribución manual.
       if(user_id===uid && !p.startsWith(p.split('/')[0]+'/'+uid+'/'))throw Error('TITULAR')
      }
+     assert(!restorePaths.some(x=>shared.has(path(x))),'OBJETO_NO_VERIFICADO')
      for(const x of objects)x.shared=shared.has(path(x))
      await active()
      return {data:{objects,storageComplete:true,r2Complete:true}}

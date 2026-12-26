@@ -6,6 +6,7 @@ const {vault}=require('./baja-cifrado.cjs')
 const db=require('./baja-pg.cjs')
 const handle=require('./baja-http.cjs')
 const {recuperar}=require('./baja.cjs')
+const {barreraRecuperacion}=require('./e5/integracion.cjs')
 const origin='https://baja.invalid'
 
 module.exports=function servicio({fetchLocal,query,r2,guard,restoreAsOwner,kid,keys}){
@@ -18,13 +19,7 @@ module.exports=function servicio({fetchLocal,query,r2,guard,restoreAsOwner,kid,k
   }}
  })
  // La reserva duradera y la del proveedor deben corresponder a la misma operación.
- const fenced=(uid,op,run)=>guard(uid,op,lease=>run({...lease,current:async()=>{
-  if(await lease.current()!==true)return false
-  const result=await query(`select from laboratorio.bajas where uid=$1 and operation=$2
-   and estado in ('reservada','pendiente','autorizada')
-   and not exists(select from laboratorio.en_vuelo where uid=$1)`,[uid,op])
-  return result.rowCount===1
- }}))
+ const fenced=barreraRecuperacion({query,excluir:guard})
  const store=providers({storage:client.storage,r2,inspect:catalog(query),guard:fenced,restoreAsOwner,
   origins:new Map([[origin,'/storage/v1/object/public/'],['https://cdn.invalid','/'],['https://bucket.invalid','/']])})
  const context={db,store,auth:client.auth,issuer:origin+'/auth/v1',vault:vault(kid,keys)}
