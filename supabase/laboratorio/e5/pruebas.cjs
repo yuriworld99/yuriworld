@@ -11,7 +11,7 @@ const {montar,barreraRecuperacion}=require('./integracion.cjs')
 const {exclusive}=require('../baja-pg.cjs')
 const {vault,hash}=require('../baja-cifrado.cjs')
 const {recuperar}=require('../baja.cjs')
-const {providers}=require('../baja-proveedores.cjs')
+const {providers,catalog}=require('../baja-proveedores.cjs')
 const read=f=>readFileSync(join(__dirname,f),'utf8')
 globalThis.fetch=async()=>{throw Error('Red no permitida')}
 a.match(process.env.PGHOST||'',/^\/tmp\/ff9\.[a-zA-Z0-9]{8}$/)
@@ -35,6 +35,12 @@ before(async()=>{
   "create table auth.users_ficticios(id uuid primary key); create table profiles(id uuid primary key);"+
   "create table administradores(user_id uuid); create table fanfic_escritores(user_id uuid);"+
   "create table fanfic_historias(autor_id uuid); create table fanfic_apuntes(autor_id uuid);create table fanfic_objetivos(autor_id uuid);"+
+  `create schema storage;
+   create table storage.objects(id uuid primary key,bucket_id text,name text,version text,
+    owner uuid,owner_id text,metadata jsonb,user_metadata jsonb);
+   alter table storage.objects enable row level security;
+   grant usage on schema storage to authenticated;
+   grant select on storage.objects to authenticated;`+
   read('../baja-fixture.sql')+read('guard-fixture.sql')+'commit;')
  ;({crearWorker}=await import('../e4/subir-img.mjs'))
  ;({solicitud,img}=await import('../e4/dobles.mjs'))
@@ -388,6 +394,105 @@ test('G11 · Auth devuelto pero sesión local invalidada antes de reservar',asyn
   }},issuer,leer:async()=>null,excluir:s.excluir})
  a.equal(await guard.worker.abrir(s.intent()),null)
  a.equal(await active(s.u),0)
+})
+// E.6.1. Conectar el catálogo SQL real al adaptador de GUARD. Auth y las descargas
+// se simulan. La tabla ficticia permite duplicados para probar la ambigüedad.
+async function conCatalogo(t){
+ const s=await fixture(),m=s.intent(),x=s.obj(m)
+ const [bucket,...ruta]=m.key.split('/'),name=ruta.join('/')
+ const c=await pool.connect()
+ t.after(async()=>{try{await c.query('rollback')}finally{c.release()}})
+ await c.query('begin')
+ const consulta=c.query.bind(c)
+ const alta=(ejecutar=consulta)=>ejecutar(`insert into storage.objects(id,bucket_id,name,version,owner,owner_id,metadata,user_metadata)
+  values ($1,$2,$3,$4,$5::uuid,$5::text,$6,$7)`,
+  [uid(),bucket,name,x.version,s.u,{size:s.bytes.length},x.customMetadata])
+ let descargas=0
+ const montarCon=(query=consulta,durante=async()=>{})=>montar({
+  pool,auth,issuer,excluir:s.excluir,inspect:catalog(query),
+  storage:{from:b=>({download:async n=>{
+   a.equal(b+'/'+n,m.key)
+   descargas++
+   await durante()
+   return {data:new Blob([s.bytes])}
+  }})}
+ })
+ const adapter=montarCon()
+ a.ok(await adapter.storage.abrir(m))
+ const confirmar=(a=adapter)=>a.storage.cerrar(receipt(m,x))
+ const conciliar=(a=adapter)=>a.reconciliar(s.u,m.op)
+ const pendiente=async()=>{
+  a.equal(await active(s.u),1)
+  a.equal((await journal(m.op)).resultado,null)
+ }
+ return {s,m,x,alta,consulta,montarCon,confirmar,conciliar,pendiente,name,descargas:()=>descargas}
+}
+test('G12 · catálogo SQL y GUARD confirman el mismo objeto y recibo',async t=>{
+ const f=await conCatalogo(t)
+ await f.alta()
+ a.equal(await f.confirmar(),true)
+ a.equal(f.descargas(),1)
+ a.equal((await journal(f.m.op)).version,f.x.version)
+ a.equal(await active(f.s.u),0)
+})
+test('G13 · sólo el operador concilia la ausencia confirmada sin descargar',async t=>{
+ const f=await conCatalogo(t)
+ await a.rejects(f.confirmar(),/INTEGRIDAD/)
+ await f.pendiente()
+ await expire(f.m.op)
+ a.equal(await f.conciliar(),true)
+ a.equal(f.descargas(),0)
+ a.equal((await journal(f.m.op)).resultado,'absent')
+ a.equal(await active(f.s.u),0)
+})
+test('G14 · la invisibilidad por RLS conserva la reserva vencida',async t=>{
+ const f=await conCatalogo(t)
+ await f.alta()
+ await expire(f.m.op)
+ await f.consulta('set local role authenticated')
+ a.equal((await f.consulta('select id from storage.objects')).rowCount,0)
+ await a.rejects(f.conciliar(),/CATALOGO_INCIERTO/)
+ a.equal(f.descargas(),0)
+ await f.pendiente()
+})
+test('G15 · no conciliar sobre una instantánea potencialmente desactualizada',async t=>{
+ const f=await conCatalogo(t)
+ await f.consulta('set transaction isolation level repeatable read')
+ await expire(f.m.op)
+ await a.rejects(f.conciliar(),/CATALOGO_INCIERTO/)
+ await f.pendiente()
+})
+test('G16 · corte de conexión y respuestas incompletas no liberan la reserva',async t=>{
+ const f=await conCatalogo(t)
+ await expire(f.m.op)
+ await a.rejects(f.conciliar(f.montarCon(async()=>{throw Error('CORTE')})),/CORTE/)
+ for(const r of [null,{rowCount:0,rows:[]},{rowCount:1,rows:[{scope_ok:true,id:null}]}]){
+  await a.rejects(f.conciliar(f.montarCon(async()=>r)),/CATALOGO_INCIERTO/)
+ }
+ await f.pendiente()
+})
+for(const [caso,campo] of [['G17','version'],['G18','user_metadata']]){
+ test(caso+' · cambio de '+campo+' durante la descarga impide el acuse',async t=>{
+  const f=await conCatalogo(t)
+  // Una segunda conexión confirma el cambio entre las dos consultas del lector.
+  await f.alta(q)
+  const cambiar=async()=>{
+   const cambio=campo==='version' ? "version='otra'" : "user_metadata='{}'"
+   const r=await q("update storage.objects set "+cambio+" where bucket_id='muro' and name=$1",[f.name])
+   a.equal(r.rowCount,1)
+  }
+  await a.rejects(f.confirmar(f.montarCon(f.consulta,cambiar)),/LECTURA_NO_VERIFICADA/)
+  a.equal(f.descargas(),1)
+  await f.pendiente()
+ })
+}
+test('G19 · dos filas de catálogo para la misma ruta bloquean el cierre',async t=>{
+ const f=await conCatalogo(t)
+ await f.alta()
+ await f.alta()
+ await a.rejects(f.confirmar(),/CATALOGO_INCIERTO/)
+ a.equal(f.descargas(),0)
+ await f.pendiente()
 })
 test('S05 · barrera interna ligada a la operación exacta, sin acceso cruzado',async()=>{
  const s=await fixture(),op=uid()

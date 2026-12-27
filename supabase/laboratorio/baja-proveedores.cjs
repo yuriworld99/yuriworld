@@ -142,8 +142,23 @@ function catalog(query){
   storagePage:async(uid,after)=>(await query(`select id,bucket_id,name,version,owner,owner_id,metadata,user_metadata
    from storage.objects where (owner=$1::uuid or owner_id=$1::text or split_part(name,'/',1)=$1::text)
     and ($2::uuid is null or id>$2) order by id limit 100`,[uid,after])).rows,
-  storageOne:async(bucket,name)=>(await query(`select id,version,owner_id from storage.objects
-   where bucket_id=$1 and name=$2`,[bucket,name])).rows[0],
+  // El LEFT JOIN produce una sola fila con los ocho campos nulos si no hay
+  // objeto. Una lectura filtrada, antigua o incompleta no acredita ausencia.
+  storageOne:async(bucket,name)=>{
+   const r=await query(`select not pg_is_in_recovery()
+    and not row_security_active('storage.objects'::regclass)
+    and current_setting('transaction_isolation')='read committed' as scope_ok,
+    o.id,o.bucket_id,o.name,o.version,o.owner,o.owner_id,o.metadata,o.user_metadata
+    from (select 1) s left join storage.objects o on o.bucket_id=$1 and o.name=$2 limit 2`,[bucket,name])
+   assert(r && !r.error && r.rowCount===1 && Array.isArray(r.rows) &&
+    r.rows.length===1 && r.rows[0]?.scope_ok===true,'CATALOGO_INCIERTO')
+   const {scope_ok,...obj}=r.rows[0]
+   const campos=['id','bucket_id','name','version','owner','owner_id','metadata','user_metadata']
+   assert(campos.every(k=>Object.hasOwn(obj,k) && obj[k]!==undefined),'CATALOGO_INCIERTO')
+   if(campos.every(k=>obj[k]===null))return null
+   assert(obj.id && obj.bucket_id===bucket && obj.name===name,'CATALOGO_INCIERTO')
+   return obj
+  },
   references:async()=>(await query(`select id user_id,unnest(array[avatar_url,banner_url]) link from public.profiles
     union all select user_id,unnest(array[imagen_url,rec_portada_url]||imagenes) from public.publicaciones
     union all select user_id,portada_url from public.recomendaciones

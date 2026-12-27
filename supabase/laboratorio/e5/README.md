@@ -1,4 +1,4 @@
-# Seguridad de cuentas · E.5
+# Seguridad de cuentas · E.5 y E.6.1
 
 ## Alcance de desarrollo
 
@@ -10,7 +10,7 @@ Desde la raíz, con el entorno del workflow de baja segura, ejecutar lo siguient
 
 ```sh
 bash supabase/laboratorio/e5/laboratorio.sh
-bash supabase/laboratorio/e5/laboratorio.sh '^G0[47] '
+bash supabase/laboratorio/e5/laboratorio.sh '^G(09|1[2-9]) '
 ```
 
 El segundo comando es una selección opcional. Se necesita Node 22 o posterior, pg, el SDK Supabase y PostgreSQL con initdb y pg_ctl en PATH. El laboratorio utiliza exclusivamente un socket Unix nuevo, esquema reducido, claves efímeras, transporte reservado .invalid y archivos sintéticos en memoria. No cargar fixtures en Supabase. No se recogen credenciales ni se contactan los proveedores.
@@ -21,11 +21,22 @@ El segundo comando es una selección opcional. Se necesita Node 22 o posterior, 
 | G04–G06 | Bloqueo en ambas direcciones, cuentas independientes, versiones, integridad de bytes, canales y acuse repetido |
 | G07–G08 | Reinicio, vencimiento, pérdida de exclusión, ausencia confirmada, versión ajena e interrupción |
 | G09–G11 | Lectura de Storage y R2, doce competidores por una clave y revocación previa a la reserva |
+| G12–G13 | Confirmación y conciliación de ausencia mediante el catálogo SQL de Storage conectado a GUARD |
+| G14–G16 | RLS, visibilidad de la transacción, desconexión y respuestas parciales |
+| G17–G19 | Cambio de versión o de operación desde otra conexión durante la descarga y ruta duplicada |
 | S01–S05 | Recuperación AES-256-GCM combinada, clave anterior, cortes, archivo más reciente, referencia compartida y barrera de cuenta |
 | A01 | Simulación independiente sobre una función ficticia y reversión de permisos en el clúster descartable |
 | X01 | Cruce sintético, dos recorridos, tres cortes, cambios entre lecturas y salida agregada |
 
 El workflow también verifica la regresión histórica del servicio de cuentas. Las 47 comprobaciones de E.4 permanecen separadas. El archivo privado de contraste D01–D09 y los paquetes anteriores no se publican. Para reproducir los contrastes se requiere la transcripción exacta saneada guardada por el operador. El parche clientes.patch se aplica sólo a copias temporales en sus pruebas. No forma parte del sitio activo.
+
+## E.6.1 · Lectura de Storage
+
+G09 utiliza un catálogo simulado. G12–G19 conectan `catalog(query)` a `montar` con PostgreSQL descartable, una tabla ficticia y descargas simuladas. La proyección anterior de tres campos impedía verificar un objeto existente y devolvía `undefined` si faltaba la fila.
+
+`storageOne` lee identificador, bucket, nombre, versión, ambos campos de propietario, metadatos y metadatos de usuario en una sola consulta parametrizada. Sólo acepta una fila completa de un servidor primario en READ COMMITTED cuando RLS no filtra la lectura para ese rol. El servicio debe disponer de una lectura privada autorizada. La prueba no desactiva RLS ni concede acceso privilegiado a clientes.
+
+El LEFT JOIN devuelve ocho nulos ante una ausencia comprobada. Una respuesta parcial, una ruta ambigua o una lectura sin visibilidad suficiente mantienen la reserva. Sólo el operador puede cerrar la ausencia después del vencimiento y con la barrera activa. Los casos G17 y G18 confirman que un cambio entre las dos lecturas impide emitir un recibo de guardado. La validación con los proveedores auténticos sigue pendiente.
 
 ## Contrato de GUARD
 
