@@ -30,7 +30,7 @@ async function autenticar(auth,issuer,{bearer,uid}){
  return c
 }
 
-function crearGuard({pool,auth,issuer,leer,excluir,ttl=120}){
+function crearGuard({pool,auth,issuer,leer,excluir,ttl=120,ancla}){
  check(/^https:\/\/[a-z0-9.-]+\/auth\/v1$/.test(issuer) && Number.isInteger(ttl) && ttl>=10 && ttl<=600)
  check(typeof leer==='function' && typeof excluir==='function')
  const tx=async(uid,fn)=>{
@@ -42,6 +42,7 @@ function crearGuard({pool,auth,issuer,leer,excluir,ttl=120}){
    await q('begin isolation level read committed')
    await q("set local lock_timeout='1s'; set local statement_timeout='4s'; set local idle_in_transaction_session_timeout='5s'")
    check((await q("select inet_server_addr() is null and current_setting('listen_addresses')='' and current_database()='etapa45' and to_regclass('auth.users_ficticios') is not null and not laboratorio.disponible() ok")).rows[0].ok,'SOLO_LAB')
+   if(ancla!==undefined)await q("select set_config('yw.ancla_privada',$1,true)",[ancla])
    await q('set local role guard_motor')
    // Misma clave que baja-pg. Consultar la reserva en una sentencia posterior al bloqueo.
    check((await q('select pg_try_advisory_xact_lock(hashtextextended($1,81)) ok',[uid])).rows[0].ok,'OCUPADO')

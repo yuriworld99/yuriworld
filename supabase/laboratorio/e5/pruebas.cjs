@@ -536,3 +536,9 @@ test('X01 · dos recorridos, tres cortes, compartidos, faltantes y rutas sin atr
   await a.rejects(conciliar(list,async()=>++n===pos?{...pg,referencias:4}:pg),/CORTE_INCONSISTENTE/)
  }
 })
+
+// E.7 reutiliza la base descartable y los dobles sin abrir conexiones externas.
+if(process.env.YW_LAB_E7==='1')require('../e7/pruebas.cjs')({
+ pool,q,row,fixture,expire,journal,active,uid,auth,issuer,issue
+})
+if(process.env.YW_LAB_E7==='rpc')require('../e7/runtime.cjs')({pool,q,fixture,active,uid,auth,issuer})
