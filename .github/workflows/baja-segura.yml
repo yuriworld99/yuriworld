@@ -18,6 +18,8 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
+          # El ensayo requiere el ancestro común y las dos revisiones fijadas.
+          fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
@@ -26,6 +28,11 @@ jobs:
           test "$(find supabase/migrations -name '*.sql' | wc -l)" -eq 13
           sha256sum -c supabase/tests/estudio-historicas.sha256
           echo '580ffc64485381f3f023fcaaf03af030a4dc8a902f514c568fdb6f5fddcadf42  supabase/migrations/20261219210000_fanfic_estudio.sql' | sha256sum -c -
+          (cd supabase/laboratorio/e5 && sha256sum -c SHA256SUMS --quiet)
+          (cd supabase/laboratorio/e7 && sha256sum -c SHA256SUMS --quiet)
+          (cd supabase/laboratorio/e8 && sha256sum -c SHA256SUMS --quiet)
+          test "$(git rev-parse refs/remotes/origin/fanfic/etapa-10)" = 3cfba8bd06923f415827bcc7ff1b4388eafec403
+          python3 supabase/laboratorio/e8/propuesta.py
           pgdir=/usr/lib/postgresql/17/bin
           if [[ ! -x "$pgdir/initdb" ]]; then pgdir=/usr/lib/postgresql/16/bin; fi
           "$pgdir/postgres" --version
@@ -40,4 +47,35 @@ jobs:
       - name: Transición, recuperación y baja asistida en PostgreSQL y Chromium descartables
         run: bash supabase/tests/estudio-local.sh --baja
       - name: GUARD, recuperación mixta y conciliación en laboratorio aislado
-        run: bash supabase/laboratorio/e5/laboratorio.sh
+        shell: bash
+        run: |
+          bash supabase/laboratorio/e5/laboratorio.sh | tee "$RUNNER_TEMP/e5.log"
+      - name: E.7 · Servicio interno y transición asistida
+        shell: bash
+        run: |
+          bash supabase/laboratorio/e7/laboratorio.sh | tee "$RUNNER_TEMP/t7.log"
+      - name: E.7 · Binding privado con workerd local verificado
+        shell: bash
+        run: |
+          dest="$RUNNER_TEMP/workerd"
+          mkdir -m 700 "$dest"
+          curl --proto '=https' -fsS --max-time 90 -o "$dest/motor.tgz" https://registry.npmjs.org/@cloudflare/workerd-linux-64/-/workerd-linux-64-1.20261225.1.tgz
+          echo "16118f7be6034c27579e2f545d1b1594b26ff232ba23c4b8702313b014834910  $dest/motor.tgz" | sha256sum -c -
+          tar -xzf "$dest/motor.tgz" -C "$dest" package/bin/workerd
+          echo "49d381637f06417abdbc7548d5cac4cb781b6f32535458cdde0a7cd791387bda  $dest/package/bin/workerd" | sha256sum -c -
+          export PATH="$dest/package/bin:$PATH"
+          bash supabase/laboratorio/e7/binding.sh | tee "$RUNNER_TEMP/binding.log"
+      - name: E.7 · Compatibilidad temporal con el PR 10 y regresión combinada
+        shell: bash
+        run: |
+          bash supabase/laboratorio/e7/cruce.sh | tee "$RUNNER_TEMP/cruce.log"
+          bash supabase/laboratorio/e7/cruce.sh --regresion
+      - name: E.8 · Control de cobertura sin casos duplicados ni omitidos
+        shell: bash
+        run: |
+          python3 supabase/laboratorio/e8/cobertura.py "$RUNNER_TEMP" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: E.8 · Recuperación cifrada descartable y evaluación de capacidad
+        shell: bash
+        run: |
+          bash supabase/laboratorio/e8/respaldo.sh
+          node supabase/laboratorio/e8/consumo.cjs --ensayo
