@@ -11,7 +11,10 @@ module.exports=async({q,id,login,rpc,deny,auth,obra,cap})=>{
  insert into fanfic_escritores(user_id,habilitado) values('${account}',true),('${buyer}',true);
  insert into fanfic_historias(id,autor_id,titulo) values('${h}','${account}','Borrador');
  insert into fanfic_capitulos(id,historia_id,titulo,orden) values('${k}','${h}','Capítulo',1)`)
- await auth(5);await rpc(team,{obra:h,accion:'crear'})
+ // La cuenta 5 sigue en el equipo 13 del ensayo de cupos. Aislar la obra 78
+ // exige una salida explícita, no una baja en cascada de la otra colaboración.
+ await auth(5);await rpc(member,{obra:id(13),accion:'salir'})
+ await rpc(team,{obra:h,accion:'crear'})
  await q(`reset role;insert into fanfic_integrantes values('${h}','${buyer}','coautor',true);
  insert into fanfic_asignaciones(obra,usuario,cap) values('${h}','${buyer}','${k}')`)
  await auth(6);await rpc('editorial_comentar',{obra:h,cap:k,texto:'Prueba',accion:'crear'})
@@ -55,6 +58,9 @@ module.exports=async({q,id,login,rpc,deny,auth,obra,cap})=>{
  await q("select set_config('request.jwt.claims',jsonb_set(current_setting('request.jwt.claims')::jsonb,'{amr,0,timestamp}','1')::text,true)")
  await refuse(()=>rpc(transfer,{...take,timestamp:Date.now()}),/sesión/)
  await auth(6);await rpc(transfer,take)
+ // El titular anterior sigue siendo coautor hasta su salida expresa.
+ await q('reset role');await refuse(del,/foreign key/)
+ await auth(5);await rpc(member,{obra:h,accion:'salir'})
  await q('reset role');await del()
  a.equal((await q("select * from fanfic_contribuciones where actor=$1 and evento like 'Crédito autorizado antes%'",[buyer])).rowCount,1)
  a.equal((await q('select * from fanfic_historias where id=$1 and autor_id=$2',[h,buyer])).rowCount,1)

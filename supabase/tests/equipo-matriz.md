@@ -83,7 +83,7 @@ Ejecutar desde la raíz con las versiones y variables del workflow fanfic-equipo
 |C077|Abandono|OK|
 |C078|Expulsión|OK|
 |C079|Disolver conserva obra|OK|
-|C080|Baja de titular bloqueada y actor desvinculado|OK|
+|C080|Bajas de titular e integrante bloqueadas y actor desvinculado tras disolver|OK|
 |C081|Alta y edición de perfil|OK|
 |C082|Privado por defecto|OK|
 |C083|Excluir borrador y capítulos no visibles|OK|
@@ -113,14 +113,27 @@ C071–C076 se ejecutan con un permiso temporal exclusivo del laboratorio que se
 |---|---|---|
 |D101|Disolución, archivo y reapertura sin mostrar el hilo anterior|OK|
 |D102|Borrador, versión obsoleta, FK de apunte, eliminación explícita y crédito archivado|OK|
-|D103|Cascada auth.users simulada, bloqueo del titular y baja posterior al traspaso|OK|
+|D103|Cascada auth.users simulada, bloqueo del titular y baja tras traspaso y salida explícita del ex titular|OK|
 |D104|Cancelación, AMR vencido, bloqueo, baja administrativa y versión privada|OK sintético|
 |D105|Consentimiento, seis agregados, moderación y bloqueo|OK|
 |D106|Agenda, revisión, asignación, vencimiento, programación y revocación|OK|
 |D107|Fragmento alterado, reemplazo exacto y rechazo obsoleto|OK|
-|D108|RLS y revocaciones contiguas al CREATE de cada tabla, 14 RPC y ocho auxiliares|OK|
+|D108|RLS y revocaciones contiguas al CREATE de cada tabla, 14 RPC y nueve auxiliares|OK|
 |D109|Fallo de instalación, fallo de restauración interrumpida y comparación posterior|OK|
 |D110|Once contratos generales, navegación y avisos simulados|OK en laboratorio|
 |D111|AMR real, eliminación real y servicios externos|No ejecutado. Fuera de autorización|
 
 C100 usa la sesión JWT del PostgREST descartable y Chromium para menú, perfil de biblioteca y recomendaciones. Las tablas de publicaciones, respuestas, me_gusta, seguidores y bloqueos son contratos mínimos. Se compara la configuración de once objetos generales y se ejecutan una denuncia y un aviso con destino local. No se ejercitan servicios de identidad, almacenamiento ni entrega externos.
+
+## Integridad de las colaboraciones ante bajas
+
+Pruebas adicionales de `equipo.sh --baja` en PostgreSQL descartable. La sesión de Auth se representa sólo mediante relaciones entre tablas ficticias.
+
+|Comprobación|Resultado local|
+|---|---|
+|Protección de obra, borrador, integrante y asignación sin privilegios administrativos. Baja ajena permitida|OK|
+|Tarea pendiente, propuesta y revisión pendientes. Conservación de textos, comentario y crédito al desvincular el perfil|OK|
+|Invitación vigente por cualquiera de sus partes y vencimiento al desvincular|OK|
+|Invitación y baja concurrentes en los dos órdenes|OK|
+|Alta en equipo y baja concurrentes en los dos órdenes|OK|
+|Sin ejecución de transferencia o auxiliar de vencimiento por anon ni authenticated|OK|

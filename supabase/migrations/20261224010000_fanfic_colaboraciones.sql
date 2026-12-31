@@ -20,7 +20,8 @@ create table public.fanfic_equipos(
 alter table public.fanfic_equipos enable row level security;
 revoke all on public.fanfic_equipos from public,anon,authenticated;
 create table public.fanfic_integrantes(
- obra uuid references public.fanfic_equipos, usuario uuid references public.profiles on delete cascade,
+ -- Salir, expulsar o disolver son decisiones editoriales explícitas.
+ obra uuid references public.fanfic_equipos, usuario uuid references public.profiles on delete restrict,
  rol text not null check(rol in ('coautor','editor','corrector','beta','colaborador')),
  credito boolean not null default false, primary key(obra,usuario));
 alter table public.fanfic_integrantes enable row level security;
@@ -99,9 +100,22 @@ create table public.fanfic_invitaciones(
  clase text not null check(clase in ('invitar','solicitar','transferir')),
  rol text not null check(rol in ('coautor','editor','corrector','beta','colaborador')),
  estado text not null default 'pendiente' check(estado in ('pendiente','aceptar','rechazar','cancelar','vencida')),
- creado timestamptz not null default now(),vence timestamptz not null default now()+interval '7 days',check(emisor<>destino));
+ creado timestamptz not null default now(),vence timestamptz not null default now()+interval '7 days',check(emisor<>destino),
+ constraint ff10_invitacion_con_partes check(estado<>'pendiente' or (emisor is not null and destino is not null)));
 alter table public.fanfic_invitaciones enable row level security;
 revoke all on public.fanfic_invitaciones from public,anon,authenticated;
+-- ON DELETE SET NULL sólo puede desvincular a las partes de invitaciones cerradas.
+-- Al desvincular, resolver también los vencimientos sin esperar otra RPC ni un cron.
+create function public.ff10_vencer_invitacion() returns trigger
+language plpgsql security invoker set search_path='' as $$
+begin
+ if new.vence<=clock_timestamp() then new.estado:='vencida'; end if;
+ return new;
+end $$;
+revoke all on function public.ff10_vencer_invitacion() from public,anon,authenticated;
+create trigger ff10_vencimiento before update of emisor,destino on public.fanfic_invitaciones
+ for each row when (new.estado='pendiente' and (new.emisor is null or new.destino is null))
+ execute function public.ff10_vencer_invitacion();
 create unique index ff10_pendiente on public.fanfic_invitaciones(obra,least(emisor,destino),greatest(emisor,destino)) where estado='pendiente';
 create index ff10_envios on public.fanfic_invitaciones(emisor,creado desc);
 create index ff10_bandeja on public.fanfic_invitaciones(destino,creado desc);
@@ -236,6 +250,7 @@ create table public.fanfic_revisiones(
  texto text not null check(length(trim(texto)) between 1 and 2000),
  base bigint,estado text not null default 'pendiente',fecha timestamptz not null default clock_timestamp(),
 
+ constraint ff10_revisiones_pendientes check(estado<>'pendiente' or autor is not null),
  foreign key(cap,obra) references public.fanfic_capitulos(id,historia_id) on delete set null (cap));
 alter table public.fanfic_revisiones enable row level security;
 revoke all on public.fanfic_revisiones from public,anon,authenticated;
@@ -248,6 +263,7 @@ create table public.fanfic_propuestas(
  operacion int,original text,
  check((operacion is null and original is null) or (operacion>=0 and operacion is not null and original is not null and octet_length(original) between 1 and 16384)),
  check(octet_length(texto)<=16384),
+ constraint ff10_propuestas_pendientes check(estado<>'pendiente' or autor is not null),
  foreign key(cap,obra) references public.fanfic_capitulos(id,historia_id) on delete set null (cap));
 alter table public.fanfic_propuestas enable row level security;
 revoke all on public.fanfic_propuestas from public,anon,authenticated;
@@ -268,6 +284,7 @@ create table public.fanfic_tareas(
  texto text not null check(length(trim(texto)) between 1 and 2000),
  base bigint,estado text not null default 'pendiente',fecha timestamptz not null default clock_timestamp(),
  responsable uuid references public.profiles on delete set null,vence timestamptz not null,
+ constraint ff10_tareas_pendientes check(estado<>'pendiente' or responsable is not null),
  foreign key(cap,obra) references public.fanfic_capitulos(id,historia_id) on delete set null (cap));
 alter table public.fanfic_tareas enable row level security;
 revoke all on public.fanfic_tareas from public,anon,authenticated;

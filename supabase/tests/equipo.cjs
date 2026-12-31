@@ -117,7 +117,7 @@ async function run(){
   const row=(await q("select relrowsecurity,has_table_privilege('anon',oid,'select,insert,update,delete,truncate') or has_table_privilege('authenticated',oid,'select,insert,update,delete,truncate') exposed from pg_class where relname=$1",[t])).rows[0]
   a.deepEqual(row,{relrowsecurity:true,exposed:false})
  }
- a.equal((await q("select count(*)::int n from pg_proc where pronamespace='public'::regnamespace and left(proname,5)='ff10_' and not has_function_privilege('anon',oid,'execute') and not has_function_privilege('authenticated',oid,'execute')")).rows[0].n,8)
+ a.equal((await q("select count(*)::int n from pg_proc where pronamespace='public'::regnamespace and left(proname,5)='ff10_' and not has_function_privilege('anon',oid,'execute') and not has_function_privilege('authenticated',oid,'execute')")).rows[0].n,9)
  const methods=[...sql.matchAll(/create function public\.(fanfic_\w+)\(/g)]
  a.equal(methods.length,14)
  for(const [,m] of methods){
@@ -146,7 +146,11 @@ async function run(){
  await rpc(member,{accion:'salir'});await deny(editor,read,/permiso/);await q('rollback')
  await q('reset role;begin');await login(1);await rpc(member,{accion:'disolver'})
  a.equal((await q('select id from fanfic_historias')).rowCount,1);await q('rollback')
- await q("reset role;begin;delete from profiles where id='"+id(2)+"'")
+ await q('reset role;begin;savepoint miembro')
+ await a.rejects(()=>q('delete from profiles where id=$1',[id(2)]),e=>e.code==='23503')
+ await q('rollback to miembro')
+ await login(1);await rpc(member,{accion:'disolver'})
+ await q("reset role;delete from profiles where id='"+id(2)+"'")
  a.ok((await q('select * from fanfic_contribuciones where actor is null')).rowCount>0);await q('rollback')
  console.log('ACL, cruces, roles, créditos, salida, disolución y bajas OK')
  const {Client}=require('pg'),peer=new Client();await peer.connect()

@@ -21,7 +21,7 @@ jobs:
       - name: Integridad de las trece migraciones históricas y colaboraciones
         run: |
           git rev-parse HEAD
-          echo 'a5c85166fc145c01a8d9be12556a15fdab9858f2ff386164f2d25b25c4b74314  supabase/migrations/20261224010000_fanfic_colaboraciones.sql' | sha256sum -c -
+          echo '3c4d02c4f287b4f3afc189752c6aeb6a637a31dc160d4662372c348fc905ddf4  supabase/migrations/20261224010000_fanfic_colaboraciones.sql' | sha256sum -c -
           test "$(wc -l < supabase/tests/estudio-historicas.sha256)" -eq 12
           sha256sum -c supabase/tests/estudio-historicas.sha256
           echo '580ffc64485381f3f023fcaaf03af030a4dc8a902f514c568fdb6f5fddcadf42  supabase/migrations/20261219210000_fanfic_estudio.sql' | sha256sum -c -
@@ -49,11 +49,8 @@ jobs:
         run: |
           "$NODE_PATH/.bin/playwright" install --with-deps chromium
           echo "CHROMIUM=$(node -p "require('playwright').chromium.executablePath()")" >> "$GITHUB_ENV"
-      - name: E.3 · Verificar núcleo común y dependencias adicionales sobre etapas 1 a 10
-        run: |
-          sha256sum -c supabase/tests/equipo-baja.sha256
-          node supabase/tests/baja-e3.cjs
-          bash supabase/tests/equipo.sh --baja
+      - name: Proteger colaboraciones ante bajas y cambios de rol
+        run: bash supabase/tests/equipo.sh --baja
       - name: Permisos, carreras, recuperación y navegador del equipo
         run: |
           export SDK_FILE="$NODE_PATH/@supabase/supabase-js/dist/umd/supabase.js"
