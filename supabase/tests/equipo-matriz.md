@@ -137,3 +137,7 @@ Pruebas adicionales de `equipo.sh --baja` en PostgreSQL descartable. La sesión 
 |Invitación y baja concurrentes en los dos órdenes|OK|
 |Alta en equipo y baja concurrentes en los dos órdenes|OK|
 |Sin ejecución de transferencia o auxiliar de vencimiento por anon ni authenticated|OK|
+
+## Secuencia de contribuciones
+
+En el laboratorio se reprodujeron los permisos predeterminados de secuencias del proyecto. Con el SQL anterior la prueba detectó SELECT concedido a anon. Con la corrección, en los dos clústeres de `equipo.sh --restore` se rechazaron la consulta directa, nextval y setval para anon y authenticated (SQLSTATE 42501). Se conservaron los permisos de service_role, los privilegios de otra secuencia de control y la escritura posterior a la restauración. No ensayar nextval ni setval en producción.

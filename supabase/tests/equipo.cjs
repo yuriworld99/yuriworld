@@ -2,13 +2,40 @@ const {setup,db,q,id,login}=require('./social.cjs'),fs=require('fs'),a=require('
 const sql=fs.readFileSync('supabase/migrations/20261224010000_fanfic_colaboraciones.sql','utf8')
 const obra=id(11),rpc=async (n,p={},c=db)=>(await c.query('select fanfic_'+n+'($1) r',[{obra,...p}])).rows[0].r
 const deny=(n,p,re)=>a.rejects(()=>rpc(n,p),re)
+async function verificarSecuencia(){
+ const seq='public.fanfic_contribuciones_id_seq'
+ a.equal((await q("select pg_get_serial_sequence('public.fanfic_contribuciones','id') s")).rows[0].s,seq)
+ const puede=async(role,name,permiso)=>(await q("select has_sequence_privilege($1,$2,$3) ok",[role,name,permiso])).rows[0].ok
+ // El control, creado después de instalar, debe seguir recibiendo las concesiones.
+ await q('create sequence public.control_secuencia')
+ for(const role of ['anon','authenticated','service_role']){
+  for(const permiso of ['SELECT','USAGE','UPDATE']){
+   a.equal(await puede(role,'public.control_secuencia',permiso),true)
+   a.equal(await puede(role,seq,permiso),role==='service_role',role+' '+permiso+' en '+seq)
+  }
+ }
+ for(const role of ['anon','authenticated']){
+  await q('set role '+role)
+  try{
+   for(const expr of ['last_value from '+seq,"nextval('"+seq+"')","setval('"+seq+"',2)"]){
+    await a.rejects(()=>q('select '+expr),{code:'42501'})
+   }
+  }finally{await q('reset role')}
+ }
+ a.equal((await q('select is_called from '+seq)).rows[0].is_called,false)
+ console.log('Secuencia privada OK · seis rechazos reales, service_role y permisos predeterminados intactos')
+}
 async function run(){
  await setup()
  for(const m of ['biblioteca','estudio'])await q(fs.readFileSync('supabase/migrations/'+fs.readdirSync('supabase/migrations').find(s=>s.endsWith('_fanfic_'+m+'.sql')),'utf8'))
+ // Sólo en el clúster efímero validado por setup(). Reproducir los permisos del proyecto.
+ await q(`create role service_role nologin;
+ alter default privileges in schema public grant select,usage,update on sequences to anon,authenticated,service_role`)
  await q('commit'); await q('begin');await q(sql);await q('rollback')
  await q('begin');await a.rejects(()=>q(sql+'select 1/0;'),/division by zero/);await q('rollback');a.equal((await q("select to_regclass('public.fanfic_equipos') t")).rows[0].t,null)
  await q('begin');await q(sql);await q('commit')
  await q('begin');await a.rejects(()=>q(sql),/already exists/);await q('rollback')
+ await verificarSecuencia()
  if(process.env.COPY==='restore'){
   const {tables,rows,seq}=JSON.parse(fs.readFileSync(process.env.FF10_BACKUP,'utf8'))
   a.equal(rows.flat().length,59)

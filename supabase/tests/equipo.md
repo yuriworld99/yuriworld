@@ -37,7 +37,7 @@ El workflow fanfic-equipo.yml fija herramientas y hashes. El script equipo.sh ge
 
 ## Límites y operación
 
-Huella SQL 3c4d02c4f287b4f3afc189752c6aeb6a637a31dc160d4662372c348fc905ddf4. Este archivo sustituye la versión de laboratorio anterior. No está autorizado para instalación.
+Huella SQL 5e657003642ea8bd3d429b04f07a279b89e15d0974977f1d6bccb53160e64724. Sustituye la huella 3c4d02c4f287b4f3afc189752c6aeb6a637a31dc160d4662372c348fc905ddf4 únicamente para revocar los privilegios de PUBLIC, anon y authenticated sobre la secuencia de contribuciones. Verificar la nueva huella y los permisos efectivos antes de cualquier despliegue.
 
 Disolver archiva pendientes y créditos previos sin trasladar el consentimiento público a otro equipo. Desde Mis equipos se puede exportar texto con la herramienta histórica (sin notas, imágenes ni historial). El titular puede confirmar eliminar_borrador con UUID y versión de un borrador disuelto. La RPC desvincula el archivo editorial y llama a fanfic_ficha dentro de la misma transacción. Un error restaura el vínculo. Una obra publicada sigue requiriendo resolver la propiedad.
 

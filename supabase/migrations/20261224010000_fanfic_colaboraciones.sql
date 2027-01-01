@@ -173,6 +173,7 @@ create table public.fanfic_contribuciones(
  fecha timestamptz not null default clock_timestamp());
 alter table public.fanfic_contribuciones enable row level security;
 revoke all on public.fanfic_contribuciones from public,anon,authenticated;
+revoke all privileges on sequence public.fanfic_contribuciones_id_seq from public,anon,authenticated;
 create index ff10_historial on public.fanfic_contribuciones(obra,id desc);
 create function public.ff10_evento(h uuid,e text,c uuid default null) returns void language plpgsql set search_path='' as $$
 begin

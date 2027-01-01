@@ -21,7 +21,7 @@ jobs:
       - name: Integridad de las trece migraciones históricas y colaboraciones
         run: |
           git rev-parse HEAD
-          echo '3c4d02c4f287b4f3afc189752c6aeb6a637a31dc160d4662372c348fc905ddf4  supabase/migrations/20261224010000_fanfic_colaboraciones.sql' | sha256sum -c -
+          echo '5e657003642ea8bd3d429b04f07a279b89e15d0974977f1d6bccb53160e64724  supabase/migrations/20261224010000_fanfic_colaboraciones.sql' | sha256sum -c -
           test "$(wc -l < supabase/tests/estudio-historicas.sha256)" -eq 12
           sha256sum -c supabase/tests/estudio-historicas.sha256
           echo '580ffc64485381f3f023fcaaf03af030a4dc8a902f514c568fdb6f5fddcadf42  supabase/migrations/20261219210000_fanfic_estudio.sql' | sha256sum -c -
