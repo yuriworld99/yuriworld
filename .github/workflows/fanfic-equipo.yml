@@ -47,7 +47,8 @@ jobs:
         run: bash supabase/tests/estudio-local.sh
       - name: Preparar Chromium para las regresiones históricas
         run: |
-          "$NODE_PATH/.bin/playwright" install --with-deps chromium
+          # Ubuntu alojado ya incluye las bibliotecas de Chrome. Evitar apt en este paso.
+          timeout 180s "$NODE_PATH/.bin/playwright" install chromium
           echo "CHROMIUM=$(node -p "require('playwright').chromium.executablePath()")" >> "$GITHUB_ENV"
       - name: Proteger colaboraciones ante bajas y cambios de rol
         run: bash supabase/tests/equipo.sh --baja
