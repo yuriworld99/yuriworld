@@ -1,0 +1,79 @@
+.ff11 { --ev-acento: linear-gradient(115deg,#a5216b,#6631bf); }
+.ff11 * { min-width:0; }
+.ff11 :is(h2,[role=status]) { scroll-margin-top:96px; }
+.ff11 [role=status]:empty { display:none; }
+.ff11 [role=status]:not(:empty) {
+  padding:14px 18px; background:var(--fondo-suave); border-inline-start:4px solid var(--violeta-texto);
+  border-radius:12px; margin-bottom:16px; display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+}
+.ff11 :is(.ev-cuerpo,.ev-panel,.ev-lista,.ev-dos) { display:grid; gap:16px; align-content:start; }
+.ff11 .ev-panel {
+  padding:22px; background:var(--superficie); border:1px solid var(--borde-medio);
+  border-radius:20px; gap:12px;
+}
+.ff11 .ev-lista,.ff11 .ev-dos { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.ff11 .ev-lista:empty { display:none; }
+.ff11 .ev-panel h2,.ff11 .ev-banner h2 { font-size:clamp(1.5rem,4vw,2rem); margin:0; }
+.ff11 .ev-panel p,.ff11 .ev-banner p { margin:0; white-space:pre-wrap; }
+.ff11 .ev-banner {
+  background: url("fanfiction-eventos.svg") no-repeat right 5% center/auto 94%,
+    radial-gradient(ellipse at top right,#ba357b,transparent 60%),linear-gradient(115deg,#412073,#7231ac);
+  border-radius:24px; color:white; padding:26px 32% 26px 30px;
+}
+.ff11 .ev-banner span { font-size:.78rem; letter-spacing:.2em; font-weight:800; color:#ffd9ef; }
+.ff11 .ev-banner h2 { margin:6px 0; }
+.ff11 .ev-banner p { color:white; max-width:46ch; }
+.ff11 :is(.bib-btn,.ev-tabs a,.ev-volver) {
+  display:inline-flex; align-items:center; justify-content:center; min-height:44px; max-width:100%;
+  justify-self:start; font-weight:700; text-decoration:none; line-height:1.35;
+}
+.ff11 .bib-btn.activo { background:var(--ev-acento); }
+.ff11 .ev-banner a { margin-top:18px; background:white; border-color:white; color:#592088; }
+.ff11 .ev-banner a::before { content:"+"; font-size:1.25rem; line-height:1; margin-right:7px; }
+.ff11 .ev-tabs { display:flex; flex-wrap:wrap; gap:4px; padding-block:4px; border-bottom:1px solid var(--borde-medio); }
+.ff11 .ev-tabs a { color:var(--texto-suave); font-size:.9rem; padding:8px 14px; border-radius:12px; }
+.ff11 .ev-tabs a[aria-current],.ff11 .ev-tabs a:hover { background:var(--fondo-suave); color:var(--violeta-texto); }
+.ff11 .ev-tabs a[aria-current] { box-shadow:inset 0 -3px var(--violeta-texto); }
+.ff11 .ev-volver::before { content:"←"; margin-right:8px; }
+.ff11 .ev-panel h3 { margin:0; }
+.ff11 .ev-titulo { display:block; font-size:1.23rem; line-height:1.35; color:var(--texto); text-decoration:none; }
+.ff11 .ev-titulo:hover { text-decoration:underline; color:var(--violeta-texto); }
+.ff11 .ev-card { grid-template-rows:auto auto 1fr; align-content:stretch; }
+.ff11 .ev-card:focus-within,.ff11 .ev-card:hover { border-color:var(--violeta-texto); }
+.ff11 .ev-fechas { display:flex; flex-wrap:wrap; gap:12px; padding-top:12px; border-top:1px solid var(--borde-suave); }
+.ff11 .ev-fechas > div { flex:1 1 155px; }
+.ff11 .ev-fechas time { display:block; font-size:.94rem; font-weight:600; }
+.ff11 small { color:var(--texto-suave); font-size:.88rem; }
+.ff11 .ev-estado { font-weight:700; border-radius:16px; background:var(--fondo-suave); color:var(--violeta-texto); font-size:.84rem; padding:5px 12px; }
+.ff11 .ev-abierto { color:#0b6051; background:#d8f8e8; }
+[data-theme=dark] .ff11 .ev-abierto { color:#98f1d7; background:#164337; }
+.ff11 .ev-detalle { border-top:4px solid var(--violeta); }
+.ff11 .ev-detalle h3 { margin-top:8px; }
+.ff11 .ev-vacio { text-align:center; padding:36px 18px; }
+.ff11 .ev-vacio a { justify-self:center; }
+.ff11 .ev-paginas { justify-content:center; }
+.ff11 label.ev-check { display:flex; align-items:center; gap:10px; min-height:44px; }
+.ff11 .ev-check input { flex:none; margin:0; }
+.ff11 textarea { min-height:104px; }
+.ff11 details form button { margin-top:12px; }
+.ff11 input { max-width:100%; min-height:0; }
+.ff11 input[type=datetime-local] { min-height:48px; }
+.ff11 summary { color:var(--violeta-texto); }
+@media(max-width:840px) {
+  .ff11 .ev-lista { grid-template-columns:minmax(0,1fr); }
+  .ff11 .ev-banner { background-size:32% auto,cover,cover; padding-right:36%; }
+}
+@media(max-width:650px) {
+  #rutasFF a[href="#eventos"] { grid-column:1/-1; }
+}
+@media(max-width:600px) {
+  .ff11 .ev-banner { background-size:85px auto,cover,cover; background-position:right 10px top 5px,center,center; padding:18px; }
+  .ff11 .ev-banner h2 { max-width:calc(100% - 80px); margin-bottom:15px; }
+  .ff11 .ev-banner p { font-size:.95rem; }
+  .ff11 .ev-panel { padding:16px; }
+  .ff11 .ev-dos { grid-template-columns:minmax(0,1fr); }
+  .ff11 .ev-tabs a { padding:7px 10px; }
+  .ff11 .ev-fechas { gap:6px; }
+  .ff11 .ev-fechas > div { flex-basis:124px; }
+  .ff11 .ev-fechas time { font-size:.85rem; }
+}
