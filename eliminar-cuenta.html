@@ -28,6 +28,7 @@
       </ul>
       <p>También se borran los comentarios y reposts de otras personas que estén dentro de tus publicaciones.</p>
 
+      <p>Antes de continuar, revisá tus obras, borradores y apuntes privados. Si quedan dependencias pendientes, te indicaremos cómo pedir ayuda.</p>
       <form id="form-eliminar">
         <label for="password">Tu contraseña</label>
         <input type="password" id="password" autocomplete="current-password" required>
@@ -39,7 +40,12 @@
       </form>
     </div>
 
-    <p id="mensaje" class="mensaje"></p>
+    <p role="status" id="mensaje" class="mensaje"></p>
+    <section aria-labelledby="titulo-asistencia" id="asistencia">
+      <h2 id="titulo-asistencia">Baja asistida</h2>
+      <p>Podés pedir ayuda para eliminar tu cuenta escribiendo a <a class="correo-contacto" href="legal.html#privacidad">nuestro contacto de privacidad</a>. Si recibiste una referencia, incluila en tu mensaje.</p>
+      <p>Nunca envíes tu contraseña ni códigos de acceso. Primero verificaremos tu identidad y las dependencias de tu cuenta.</p>
+    </section>
     <p class="enlace-secundario"><a href="foro.html">Cancelar y volver a la comunidad</a></p>
   </main>
 
@@ -47,7 +53,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="js/supabase.js?v=4"></script>
-  <script src="js/eliminar-cuenta.js"></script>
+  <script src="js/eliminar-cuenta.js?v=3"></script>
   <script src="js/tema.js"></script>
 </body>
 </html>
