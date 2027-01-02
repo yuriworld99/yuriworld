@@ -6,6 +6,12 @@ const sitio='http://127.0.0.1:3456/fanfiction.html'
 const ver=(p,t)=>p.getByText(t,{exact:true}).first().waitFor({state:'visible'})
 const rol=(p,r,name)=>p.getByRole(r,{name,exact:true})
 const ir=(p,n)=>rol(p,'link',n).click()
+// Un título puede estar tanto en la agenda como en el resultado del filtro.
+// La pestaña activa sólo se crea después de recibir la página nueva.
+async function filtrar(p,n){
+  await ir(p,n)
+  await rol(p.locator('.ev-tabs'),'link',n).and(p.locator('[aria-current="page"]')).waitFor({state:'visible'})
+}
 const pulsar=(p,n)=>rol(p,'button',n).click()
 const campo=(p,t)=>p.locator(".ff11").getByLabel(t,{exact:true})
 async function ancho(p,n){
@@ -58,10 +64,12 @@ module.exports=async({q,login,abrir})=>{
         await ancho(p,'Agenda '+w)
         await p.screenshot({path:'capturas-eventos/'+w+'-'+tema+'.png',fullPage:true})
       }
-      await ir(p,'Próximos')
+      await filtrar(p,'Próximos')
       await ver(p,'El último tren')
       assert.equal(await rol(p,'link','Cartas de verano').count(),0)
-      await ir(p,'En curso');await ir(p,'Cartas de verano')
+      await filtrar(p,'En curso')
+      assert.equal(await rol(p,'link','El último tren').count(),0)
+      await ir(p,'Cartas de verano')
       await ver(p,'Bases de participación')
       await ancho(p,'Detalle '+w)
       await ir(p,'Inscribir mi obra')
@@ -91,7 +99,7 @@ module.exports=async({q,login,abrir})=>{
     await pulsar(a,'Aceptar obra')
     await ver(a,'Obra aceptada.')
     await p.reload();await ver(p,'Tu inscripción · Aceptada')
-    await ir(p,'Volver a la agenda');await ir(p,'Mis inscripciones');await ir(p,'Cartas de verano')
+    await ir(p,'Volver a la agenda');await filtrar(p,'Mis inscripciones');await ir(p,'Cartas de verano')
     await pulsar(p,'Retirar mi obra')
     await ver(p,'Inscripción retirada.')
     await a.reload();await ver(a,'Todavía no hay obras aceptadas.')
@@ -130,7 +138,7 @@ module.exports=async({q,login,abrir})=>{
     await campo(a,'Motivo de cancelación').fill('Reprogramación')
     await pulsar(a,'Cancelar evento')
     await ver(a,'Evento cancelado.')
-    await ir(a,'Volver a la agenda');await ir(a,'Archivo')
+    await ir(a,'Volver a la agenda');await filtrar(a,'Archivo')
     await ver(a,'Luciérnagas de otoño')
     console.log('Creación, XSS, edición simultánea, conflicto, publicación y cancelación OK')
     await ver(p,'Bases de participación')
