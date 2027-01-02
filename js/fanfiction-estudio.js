@@ -6,7 +6,7 @@ function iniciarEstudio(el, usuario, cerrarSesion) {
   const secciones = {
     resumen:"Resumen", obras:"Mis obras", calendario:"Calendario", estadisticas:"Estadísticas",
     objetivos:"Objetivos y productividad", plan:"Planificación", actividad:"Actividad",
-    exportar:"Exportar", ajustes:"Preferencias"
+    exportar:"Exportar", ajustes:"Preferencias",equipo:"Colaboraciones"
   };
   const tipos = {personaje:"Personajes", lugar:"Lugares", hito:"Cronología", nota:"Notas privadas"};
   const extra = {personaje:{personalidad:"Personalidad",motivacion:"Motivaciones",relaciones:"Relaciones"},
@@ -507,7 +507,7 @@ function iniciarEstudio(el, usuario, cerrarSesion) {
     }
     try{
       await sesion();
-      await ({resumen,obras,capitulos:capitulosVista,plan,estadisticas,objetivos,actividad,calendario,dependencias,exportar,ajustes})[v]();
+      await ({equipo:()=>espacioEquipo({params,el,cuerpo,usuario,pedir,db,sesion,vista,estado,mensaje,refrescar,vigente}),resumen,obras,capitulos:capitulosVista,plan,estadisticas,objetivos,actividad,calendario,dependencias,exportar,ajustes})[v]();
       if(vigente())estado.textContent=exito;
     }catch(e){error(e);}
   }
