@@ -273,7 +273,8 @@
       destino.tabIndex=-1;destino.focus();destino.scrollIntoView({block:"center"});
     }
     const estudio=iniciarEstudio(nodo,usuario,cerrarEditor);
-    catalogo = iniciarCatalogo(porId,nodo,fichas,desdeEstudio,cerrarEditor,lector,biblioteca,estudio);
+    const eventos=iniciarEventos(nodo,usuario,cerrarEditor);
+    catalogo = iniciarCatalogo(porId,nodo,fichas,desdeEstudio,cerrarEditor,lector,biblioteca,estudio,eventos);
     await catalogo.ruta();
     const revisar=new URLSearchParams(location.search).get("revisar");
     if(revisar){

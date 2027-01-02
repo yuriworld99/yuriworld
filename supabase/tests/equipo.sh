@@ -28,7 +28,7 @@ function read(p){return fs.readFileSync(p,'utf8').replace(/^\\set.*$/gm,'').repl
 ;(async()=>{let c=new Client({database:'postgres'});await c.connect();await c.query('create database etapa45');await c.end();c=new Client();await c.connect();await c.query(read('supabase/tests/catalogo-ci.sql').replace(" 'etapa45'"," 'etapa45'"));await c.end()})().catch(e=>{console.error(e.message,e.where);process.exit(1)})
 JS
 if [[ ${1:-} == --baja ]];then node supabase/tests/equipo-baja.cjs;exit;fi
-if [[ ${1:-} == --ui || ${1:-} == --general ]]; then
+if [[ ${1:-} == --ui || ${1:-} == --general || ${1:-} == --eventos ]]; then
   : "${SDK_FILE:?Indicá el SDK JS local de Supabase}"
 export PGRST_SERVER_HOST=127.0.0.1 PGRST_SERVER_PORT=3456 PGRST_DB_ANON_ROLE=anon
 export PGRST_DB_URI="postgres://postgres@/etapa45?host=${tmp//\//%2F}"
@@ -41,6 +41,7 @@ for i in {1..50}; do
   sleep .1
 done
 kill -0 "$rest"
+  if [[ $1 == --eventos ]]; then node supabase/tests/eventos.cjs; exit; fi
   if [[ $1 == --general ]];then node supabase/tests/equipo-general.cjs;else node supabase/tests/equipo.cjs --ui;fi
   exit
 fi
